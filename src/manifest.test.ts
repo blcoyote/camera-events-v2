@@ -11,8 +11,13 @@ const manifest = JSON.parse(
 )
 
 describe('web app manifest', () => {
-  it('uses the night-safe dark colour for theme and splash background', () => {
-    expect(manifest.theme_color).toBe('#0b1424')
+  it('uses the night-safe dark colour for the splash background', () => {
     expect(manifest.background_color).toBe('#0b1424')
+  })
+
+  // Android paints the installed app's navigation bar from theme_color, a
+  // single colour fixed at install. Leaving it out lets the bar follow the phone.
+  it('sets no theme_color so the Android navigation bar is not pinned', () => {
+    expect(manifest).not.toHaveProperty('theme_color')
   })
 })

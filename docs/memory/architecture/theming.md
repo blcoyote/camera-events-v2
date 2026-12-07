@@ -135,9 +135,12 @@ Photo overlays (`bg-black/50 text-white` and the like) are mode-independent.
 
 - `<meta name="theme-color">` follows the resolved mode from JS, so browser
   chrome matches the app on Android, desktop Chrome and the iOS Safari tab.
-- The manifest `background_color` and `theme_color` stay `#eef6ff`, and the
-  icons are unchanged. The Android splash therefore stays light for dark users.
-  This is accepted.
+- The manifest `background_color` is navy `#0b1424`, so the Android splash
+  never flashes pale at night. The manifest has **no** `theme_color`: Android
+  Chrome paints an installed app's bottom navigation bar from it as one colour
+  fixed at install (no dark variant), which clashed with light mode. Without it
+  the bar is meant to follow the phone's own light/dark setting (unverified on
+  device; reports differ).
 - The iOS standalone status bar is set by `apple-mobile-web-app-status-bar-style`,
   which stays `default`. iOS then draws the bar from the _system_ appearance, not
   from the app toggle. A dark-mode user on a light iPhone sees a light bar over
