@@ -157,7 +157,10 @@ size="icon">` with lucide `SunIcon` / `MoonIcon` / `SunMoonIcon` for
 - **Android / desktop Chrome, iOS Safari tab:** `theme-color` is updated live
   from JS, so the bar follows the app's choice.
 - **Splash:** Android builds the splash from manifest `background_color`
-  (`#eef6ff`); dark users see a short light splash. Accepted.
+  (navy `#0b1424`, so no pale flash at night).
+- **Navigation bar:** Android Chrome paints an installed app's bottom bar from
+  manifest `theme_color`, fixed at install. The manifest omits it so the bar
+  follows the phone's theme instead of pinning one colour.
 
 ## Acceptance criteria
 
