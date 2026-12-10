@@ -57,6 +57,12 @@ describe('SettingsPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows the build version at the bottom', () => {
+    render(<SettingsPage />)
+    // vitest runs without CI build args, so the baked-in version is "dev"
+    expect(screen.getByText('dev')).toBeInTheDocument()
+  })
+
   it('renders the h1 visually hidden on phones', () => {
     render(<SettingsPage />)
     expect(

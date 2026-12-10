@@ -39,3 +39,6 @@ docs/memory/.obsidian-*
 # Beads / Dolt files (added by bd init)
 .beads/proxieddb/
 *.gate.lock*
+
+# paraglide build cache
+project.inlang/cache/
