@@ -48,7 +48,7 @@
     "iron-webcrypto": "^2.0.0",
     "lucide-react": "^1.89.0",
     "mqtt": "^5.17.0",
-    "nitro": "^3.0.260610-beta",
+    "nitro": "^3.0.261103-rc",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
