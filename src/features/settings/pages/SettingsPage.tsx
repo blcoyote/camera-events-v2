@@ -116,6 +116,9 @@ export function SettingsPage() {
       </Card>
       <NotificationSettings />
       <AdminNotificationMute />
+      <p className="mt-8 text-center text-xs text-muted-foreground tabular-nums">
+        {__APP_VERSION__}
+      </p>
     </main>
   )
 }

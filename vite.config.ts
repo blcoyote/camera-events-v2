@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { swPlugin } from './vite-plugin-sw.ts'
 import { nitro } from 'nitro/vite'
 import { paraglideVitePlugin } from '@inlang/paraglide-js'
+import { formatAppVersion } from './src/features/settings/utils/appVersion.ts'
 
 const isTest = !!process.env.VITEST
 
@@ -33,6 +34,11 @@ function apiDevMiddlewarePlugin(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(
+      formatAppVersion(process.env.BUILD_VERSION, process.env.BUILD_REVISION),
+    ),
+  },
   preview: {
     allowedHosts: true,
   },

@@ -12,6 +12,9 @@ FROM --platform=$BUILDPLATFORM oven/bun:1-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# Baked into the client bundle (vite.config.ts define); unset locally → "dev"
+ARG BUILD_VERSION
+ARG BUILD_REVISION
 RUN bun run build
 
 FROM base AS runtime
