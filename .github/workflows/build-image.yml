@@ -54,7 +54,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            BUILD_VERSION=0.0.${{ github.run_number }}
+            BUILD_VERSION=1.0.${{ github.run_number }}
             BUILD_REVISION=${{ github.sha }}
             BUILD_DATE=${{ steps.meta.outputs.created }}
           cache-from: type=gha
