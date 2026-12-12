@@ -59,8 +59,8 @@ jobs:
           RUN_NUM="${{ inputs.run_number || github.event.workflow_run.run_number }}"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "short=$SHORT" >> "$GITHUB_OUTPUT"
-          echo "version=0.0.${RUN_NUM}" >> "$GITHUB_OUTPUT"
-          echo "Promoting sha-$SHORT to :release (version 0.0.${RUN_NUM})"
+          echo "version=1.0.${RUN_NUM}" >> "$GITHUB_OUTPUT"
+          echo "Promoting sha-$SHORT to :release (version 1.0.${RUN_NUM})"
 
       # crane re-tags in the registry directly: no Docker daemon needed, so the
       # self-hosted runner does not get the host's Docker socket. The
