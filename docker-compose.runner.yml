@@ -17,7 +17,7 @@
 # machine.
 services:
   github-runner:
-    image: ghcr.io/actions/actions-runner:2.338.2
+    image: ghcr.io/actions/actions-runner:2.339.0
     restart: unless-stopped
     environment:
       RUNNER_TOKEN: ${GITHUB_RUNNER_REGISTRATION_TOKEN:-}
