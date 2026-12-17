@@ -27,6 +27,11 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    groups:
+      # The Dockerfile's build stages (alpine) and runtime binary (debian) must stay on one Bun version
+      bun-images:
+        patterns:
+          - 'oven/bun'
 
   - package-ecosystem: docker-compose
     directory: /

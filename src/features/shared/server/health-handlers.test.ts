@@ -45,8 +45,20 @@ describe('handleLiveness', () => {
 describe('handleReadiness', () => {
   const originalMqttUrl = process.env.MQTT_URL
   const originalFrigateMock = process.env.FRIGATE_MOCK
+  const originalSecret = process.env.SESSION_SECRET
+  const originalSecretFile = process.env.SESSION_SECRET_FILE
+
+  beforeEach(() => {
+    process.env.SESSION_SECRET = 's'.repeat(40)
+    delete process.env.SESSION_SECRET_FILE
+  })
 
   afterEach(() => {
+    if (originalSecret === undefined) delete process.env.SESSION_SECRET
+    else process.env.SESSION_SECRET = originalSecret
+    if (originalSecretFile === undefined) delete process.env.SESSION_SECRET_FILE
+    else process.env.SESSION_SECRET_FILE = originalSecretFile
+
     if (originalMqttUrl === undefined) delete process.env.MQTT_URL
     else process.env.MQTT_URL = originalMqttUrl
 
@@ -119,6 +131,21 @@ describe('handleReadiness', () => {
       'Readiness DB check failed',
       expect.any(Error),
       { detail: 'disk I/O error' },
+    )
+  })
+
+  it('returns 503 when the session secret is unavailable', async () => {
+    vi.mocked(existsSync).mockReturnValue(false)
+    delete process.env.SESSION_SECRET
+
+    const result = await handleReadiness('/tmp/nonexistent.db')
+
+    expect(result.status).toBe(503)
+    expect(result.body).toEqual({ status: 'degraded' })
+    expect(log.error).toHaveBeenCalledWith(
+      'health',
+      'Readiness session secret check failed',
+      expect.any(Error),
     )
   })
 

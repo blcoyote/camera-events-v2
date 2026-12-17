@@ -71,7 +71,8 @@ function loadSecretFile(path: string): string {
       secret = readFileSync(path, 'utf8').trim()
     }
   }
-  fileSecret = { path, secret }
+  // Only cache a usable secret so a fixed file is picked up without a restart.
+  if (secret.length >= 32) fileSecret = { path, secret }
   return secret
 }
 

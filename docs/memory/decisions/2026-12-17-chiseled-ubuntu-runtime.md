@@ -27,8 +27,27 @@ at runtime.
   with mode 600 when it is missing. It is the same path the old entrypoint used,
   so existing volumes keep their secret and sessions survive the upgrade.
   `SESSION_SECRET` still wins.
-- The compose healthchecks use `bun -e "fetch(.../api/health)"` instead of `wget`.
+- The compose healthchecks use `bun -e "fetch(.../api/health/ready)"` instead of
+  `wget`. Readiness checks the DB **and** the session secret, so a data volume the
+  app can't write marks the container unhealthy instead of failing only at login.
+  A file secret is cached only once it is valid (≥32 chars), so fixing the file
+  needs no restart.
 - Build stages stay on Alpine: they only produce JS.
+- **Pinned build inputs** (security review of the first version):
+  - All three `oven/bun` stages and `golang` are pinned by tag and digest. Dependabot
+    bumps the `oven/bun` ones as one group, so build and runtime Bun never differ.
+  - `chisel-releases` (slice definitions **and** the Ubuntu archive signing keys)
+    is fetched at the commit in `CHISEL_RELEASES_COMMIT`, not the branch HEAD.
+    Bump it by hand after reviewing the upstream diff.
+  - `base-files_chisel` writes `/var/lib/chisel/manifest.wall`, so Trivy and Grype
+    can see the Ubuntu packages.
+- **Hardening:** app code (`.output/`) is root-owned and read-only to uid 1234.
+  The compose app services run `read_only` with a `/tmp` tmpfs, `cap_drop: ALL`
+  and `no-new-privileges`. Only `/app/data` and `/tmp` are writable.
+- **Patch freshness:** `build-image.yml` also rebuilds every Monday without cache,
+  so glibc and CA fixes don't wait for a Dockerfile change. That run publishes
+  `latest` and a new `1.0.N` like any main build; production picks it up only
+  when it is promoted to `release`.
 
 ## Alternatives
 
@@ -45,3 +64,6 @@ at runtime.
   its slice added to the `chisel cut` list. Otherwise it fails only at runtime.
 - `chisel` fetches slice definitions from github.com and packages from
   archive.ubuntu.com / ports.ubuntu.com at build time.
+- With `read_only: true`, a feature that writes anywhere but `/app/data` or `/tmp`
+  fails in production only. With readiness as the healthcheck, Traefik stops
+  routing to the container while the DB or the secret is broken.
