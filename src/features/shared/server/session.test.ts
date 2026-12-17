@@ -179,6 +179,14 @@ describe('getSessionConfig with SESSION_SECRET_FILE', () => {
     writeFileSync(file, 'short\n')
     expect(() => getSessionConfig()).toThrow(/must be at least 32 characters/)
   })
+
+  it('does not cache a too-short file secret once the file is fixed', () => {
+    writeFileSync(file, 'short\n')
+    expect(() => getSessionConfig()).toThrow(/must be at least 32 characters/)
+    const fixed = 'g'.repeat(40)
+    writeFileSync(file, `${fixed}\n`)
+    expect(getSessionConfig().password).toBe(fixed)
+  })
 })
 
 describe('getAppSession', () => {

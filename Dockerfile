@@ -1,15 +1,24 @@
+# Pinned by tag + digest; bump all three oven/bun lines together (one Dependabot group)
+# so the build stages and the runtime binary run the same Bun version.
 # Bun's glibc build: the runtime is chiseled Ubuntu (glibc), not musl.
-FROM oven/bun:1-debian AS bun
+FROM oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa AS bun
 
 # Chiseled Ubuntu rootfs: only the slices Bun needs, no shell or package manager.
-FROM --platform=$BUILDPLATFORM golang:1-bookworm AS chisel
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS chisel
 ARG TARGETARCH
+# chisel-releases holds the slice definitions and the Ubuntu archive signing keys:
+# pin a reviewed commit of its ubuntu-24.04 branch instead of trusting its HEAD.
+ARG CHISEL_RELEASES_COMMIT=c4cf1e9df3801c8df1e5714f386a599e0e50cb20
 RUN go install github.com/canonical/chisel/cmd/chisel@v1.5.1
-RUN mkdir /rootfs && chisel cut --release ubuntu-24.04 --arch "$TARGETARCH" --root /rootfs \
-    base-files_base base-files_release-info libc6_libs ca-certificates_data tzdata_zoneinfo \
+RUN git init -q /chisel-releases \
+    && git -C /chisel-releases fetch -q --depth 1 https://github.com/canonical/chisel-releases.git "$CHISEL_RELEASES_COMMIT" \
+    && git -C /chisel-releases checkout -q FETCH_HEAD
+# base-files_chisel writes the package manifest that image scanners (Trivy, Grype) read.
+RUN mkdir /rootfs && chisel cut --release /chisel-releases --arch "$TARGETARCH" --root /rootfs \
+    base-files_base base-files_release-info base-files_chisel libc6_libs ca-certificates_data tzdata_zoneinfo \
     && mkdir -p /rootfs/app/data && chown 1234:1234 /rootfs/app/data
 
-FROM --platform=$BUILDPLATFORM oven/bun:1-alpine AS deps
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS deps
 WORKDIR /app
 RUN apk add --no-cache python3 make g++
 COPY package.json bun.lock* ./
@@ -17,7 +26,7 @@ COPY project.inlang/settings.json ./project.inlang/settings.json
 COPY messages ./messages
 RUN bun install --frozen-lockfile
 
-FROM --platform=$BUILDPLATFORM oven/bun:1-alpine AS build
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -38,8 +47,9 @@ LABEL org.opencontainers.image.title="camera-events-v2" \
 COPY --from=chisel /rootfs /
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
-COPY --chown=1234:1234 --from=build /app/.output ./.output
-COPY --chown=1234:1234 --from=build /app/src/features/shared/server/frigate/assets ./.output/server/assets/assets
+# Code stays root-owned (read-only to the app user); only /app/data is writable.
+COPY --from=build /app/.output ./.output
+COPY --from=build /app/src/features/shared/server/frigate/assets ./.output/server/assets/assets
 USER 1234:1234
 ENV NODE_ENV=production
 ENV PORT=3000

@@ -3,6 +3,14 @@ services:
     image: ghcr.io/blcoyote/camera-events-v2:release
     pull_policy: always
     restart: unless-stopped
+    # Shell-less image: lock it down. Only the data volume and /tmp are writable.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       # Bound to loopback: Traefik reaches the app over the `proxy` network,
       # not the host port. This keeps the app off 0.0.0.0 (no plain-HTTP bypass
@@ -58,7 +66,7 @@ services:
           'CMD',
           'bun',
           '-e',
-          "fetch('http://localhost:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+          "fetch('http://localhost:3000/api/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
         ]
       interval: 30s
       timeout: 10s

@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { openSqlite } from '#/features/shared/server/sqlite'
 import { existsSync } from 'node:fs'
 import { log } from '#/features/shared/server/log'
+import { getSessionConfig } from '#/features/shared/server/session'
 
 const DEFAULT_DB_PATH = 'data/camera-events.db'
 const DB_CHECK_CACHE_TTL_MS = 5_000
@@ -89,10 +90,21 @@ async function checkDatabaseCached(dbPath: string): Promise<DbCheckResult> {
   return promise
 }
 
+function checkSessionSecret(): boolean {
+  try {
+    getSessionConfig()
+    return true
+  } catch (err) {
+    log.error('health', 'Readiness session secret check failed', err)
+    return false
+  }
+}
+
 export async function handleReadiness(
   dbPath = DEFAULT_DB_PATH,
 ): Promise<{ status: number; body: ReadinessResult }> {
-  const healthy = (await checkDatabaseCached(dbPath)).status === 'ok'
+  const dbOk = (await checkDatabaseCached(dbPath)).status === 'ok'
+  const healthy = checkSessionSecret() && dbOk
   return {
     status: healthy ? 200 : 503,
     body: { status: healthy ? 'ok' : 'degraded' },
