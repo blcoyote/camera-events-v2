@@ -1,3 +1,12 @@
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_MAX_AGE_SECONDS } from '#/features/shared/utils/sessionTtl'
 import { sealStoredSession, unsealStoredSession } from './session-seal'
@@ -6,6 +15,7 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_CONFIG_BASE,
   getSessionConfig,
+  _resetSessionSecretCache,
   getAppSession,
   startNewAppSession,
   clearAppSession,
@@ -101,6 +111,73 @@ describe('getSessionConfig', () => {
     const config = getSessionConfig()
     expect(config.name).toBe(SESSION_CONFIG_BASE.name)
     expect(config.cookie).toEqual(SESSION_CONFIG_BASE.cookie)
+  })
+})
+
+describe('getSessionConfig with SESSION_SECRET_FILE', () => {
+  const originalSecret = process.env.SESSION_SECRET
+  const originalFile = process.env.SESSION_SECRET_FILE
+  let dir: string
+  let file: string
+
+  beforeEach(() => {
+    delete process.env.SESSION_SECRET
+    dir = mkdtempSync(join(tmpdir(), 'session-secret-'))
+    file = join(dir, 'secret')
+    process.env.SESSION_SECRET_FILE = file
+    _resetSessionSecretCache()
+  })
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+    if (originalSecret === undefined) delete process.env.SESSION_SECRET
+    else process.env.SESSION_SECRET = originalSecret
+    if (originalFile === undefined) delete process.env.SESSION_SECRET_FILE
+    else process.env.SESSION_SECRET_FILE = originalFile
+    _resetSessionSecretCache()
+  })
+
+  it('creates the file with mode 0o600 and a >=32-char secret when missing', () => {
+    const { password } = getSessionConfig()
+    expect(password.length).toBeGreaterThanOrEqual(32)
+    expect(readFileSync(file, 'utf8').trim()).toBe(password)
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+  })
+
+  it('returns the same secret from the file after a cache reset', () => {
+    const first = getSessionConfig().password
+    _resetSessionSecretCache()
+    expect(getSessionConfig().password).toBe(first)
+  })
+
+  it('uses existing file content, trimmed', () => {
+    const secret = 'f'.repeat(40)
+    writeFileSync(file, `${secret}\n`)
+    expect(getSessionConfig().password).toBe(secret)
+  })
+
+  it('prefers SESSION_SECRET over the file', () => {
+    process.env.SESSION_SECRET = 'e'.repeat(40)
+    expect(getSessionConfig().password).toBe('e'.repeat(40))
+    expect(() => statSync(file)).toThrow()
+  })
+
+  it('falls through to the file when SESSION_SECRET is empty', () => {
+    process.env.SESSION_SECRET = ''
+    const { password } = getSessionConfig()
+    expect(readFileSync(file, 'utf8').trim()).toBe(password)
+  })
+
+  it('still throws the existing error when neither is set', () => {
+    delete process.env.SESSION_SECRET_FILE
+    expect(() => getSessionConfig()).toThrow(
+      /SESSION_SECRET environment variable is required and must be at least 32 characters/,
+    )
+  })
+
+  it('throws when the file holds a secret shorter than 32 characters', () => {
+    writeFileSync(file, 'short\n')
+    expect(() => getSessionConfig()).toThrow(/must be at least 32 characters/)
   })
 })
 

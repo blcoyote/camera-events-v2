@@ -1,4 +1,6 @@
 import '@tanstack/react-start/server-only'
+import { randomBytes } from 'node:crypto'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import {
   deleteCookie,
   getCookie,
@@ -48,8 +50,36 @@ export const SESSION_CONFIG_BASE = {
 
 export type AppSessionConfig = typeof SESSION_CONFIG_BASE & { password: string }
 
+let fileSecret: { path: string; secret: string } | undefined
+
+export function _resetSessionSecretCache(): void {
+  fileSecret = undefined
+}
+
+// Shell-less image has no entrypoint to generate the secret, so persist one here.
+function loadSecretFile(path: string): string {
+  if (fileSecret?.path === path) return fileSecret.secret
+  let secret: string
+  if (existsSync(path)) {
+    secret = readFileSync(path, 'utf8').trim()
+  } else {
+    secret = randomBytes(48).toString('base64')
+    try {
+      writeFileSync(path, secret + '\n', { mode: 0o600, flag: 'wx' })
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+      secret = readFileSync(path, 'utf8').trim()
+    }
+  }
+  fileSecret = { path, secret }
+  return secret
+}
+
 export function getSessionConfig(): AppSessionConfig {
-  const password = process.env.SESSION_SECRET
+  const secretFile = process.env.SESSION_SECRET_FILE
+  const password =
+    process.env.SESSION_SECRET ||
+    (secretFile ? loadSecretFile(secretFile) : undefined)
   if (!password || password.length < 32) {
     throw new Error(
       'SESSION_SECRET environment variable is required and must be at least 32 characters',
