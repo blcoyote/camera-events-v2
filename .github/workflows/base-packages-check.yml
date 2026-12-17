@@ -29,9 +29,9 @@ jobs:
       - name: Log in to GitHub Container Registry
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Build the chiseled rootfs without cache
-        run: docker build --no-cache --target chisel -t chisel-fresh .
-
+      # Both published architectures: production runs arm64, and the arm64 archive
+      # (ports.ubuntu.com) can publish an update at a different time than amd64.
+      # The chisel stage runs on the build platform, so arm64 needs no emulation.
       - name: Compare package versions with the release image
         id: diff
         run: |
@@ -40,21 +40,24 @@ jobs:
             zstd -dc "$1" | grep -o '"kind":"package","name":"[^"]*","version":"[^"]*"' \
               | cut -d'"' -f8,12 | tr '"' ' ' | sort
           }
-          docker create --name fresh chisel-fresh >/dev/null
-          docker cp fresh:/rootfs/var/lib/chisel/manifest.wall fresh.wall
-          docker create --name current "$IMAGE" >/dev/null
-          # An image built before the manifest slice was added has none: treat as changed
-          docker cp current:/var/lib/chisel/manifest.wall current.wall || : > current.wall
-          packages fresh.wall > fresh.txt
-          [ -s fresh.txt ] || { echo "No packages found in the fresh manifest" >&2; exit 1; }
-          if [ -s current.wall ]; then packages current.wall > current.txt; else : > current.txt; fi
-          if diff -u current.txt fresh.txt > changes.txt; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Ubuntu packages unchanged; no rebuild." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            { echo '### Ubuntu packages changed'; echo '```diff'; cat changes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          changed=false
+          for arch in amd64 arm64; do
+            docker build --no-cache --platform "linux/$arch" --target chisel -t "chisel-$arch" .
+            docker create --name "fresh-$arch" "chisel-$arch" >/dev/null
+            docker cp "fresh-$arch:/rootfs/var/lib/chisel/manifest.wall" "fresh-$arch.wall"
+            docker create --platform "linux/$arch" --name "current-$arch" "$IMAGE" >/dev/null
+            # An image built before the manifest slice was added has none: treat as changed
+            docker cp "current-$arch:/var/lib/chisel/manifest.wall" "current-$arch.wall" || : > "current-$arch.wall"
+            packages "fresh-$arch.wall" > "fresh-$arch.txt"
+            [ -s "fresh-$arch.txt" ] || { echo "No packages found in the fresh $arch manifest" >&2; exit 1; }
+            if [ -s "current-$arch.wall" ]; then packages "current-$arch.wall" > "current-$arch.txt"; else : > "current-$arch.txt"; fi
+            if ! diff -u "current-$arch.txt" "fresh-$arch.txt" > "changes-$arch.txt"; then
+              changed=true
+              { echo "### Ubuntu packages changed ($arch)"; echo '```diff'; cat "changes-$arch.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          [ "$changed" = true ] || echo "Ubuntu packages unchanged on amd64 and arm64; no rebuild." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Start a no-cache image build
         if: steps.diff.outputs.changed == 'true'
