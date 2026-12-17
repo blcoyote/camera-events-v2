@@ -101,6 +101,8 @@ Never write production code before a failing test exists. Conventions (placement
 ## Deployment
 
 - Bun runtime (Nitro preset `bun`); production entry `bun run .output/server`. Multi-stage `Dockerfile`; `docker-compose.yml` wires the app, RabbitMQ (MQTT + management) and Traefik (TLS; CSP/Permissions-Policy/COOP/CORP via middleware labels, HSTS and other shared headers from portainer-traefik's entrypoint `secure-headers`). Volumes: `ce-v2-data` (SQLite), `rabbitmq-data`.
+- **The runtime image is chiseled Ubuntu 24.04 (`FROM scratch`): no shell, no package manager, only the slices in the Dockerfile's `chisel cut` list.** Production runs on arm64 (Raspberry Pi 5); CI builds amd64 + arm64 but PR CI only builds amd64 and never runs it. Rationale: `docs/memory/decisions/2026-12-17-chiseled-ubuntu-runtime.md`.
+- **After a significant change, verify the app in the chiseled image, not just `bun run dev`.** Significant: a new dependency (especially native or one that shells out), a new system library/CLI/file the server reads at runtime, changes to startup, the Dockerfile, compose healthchecks, file paths under `/app/data`, or outbound TLS. Check: `docker build -t ce-chiseled .`, run it with `-e FRIGATE_MOCK=true -e GOOGLE_CLIENT_ID=x -e GOOGLE_CLIENT_SECRET=y`, then confirm `/api/health` and `/api/health/ready` return ok and the exercised feature works. A missing library fails only at runtime: add its slice to `chisel cut` (never a shell). Say in the PR whether arm64 was run or only built.
 
 ## Beads Issue Tracker
 
