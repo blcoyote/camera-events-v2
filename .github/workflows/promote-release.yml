@@ -70,15 +70,22 @@ jobs:
       - name: Log in to GitHub Container Registry
         run: echo "${{ secrets.GITHUB_TOKEN }}" | crane auth login "${{ env.REGISTRY }}" -u "${{ github.actor }}" --password-stdin
 
+      # Promote the build's own version tag: the weekly no-cache rebuild re-pushes
+      # sha-<commit>, so that tag may hold a newer image than the run being promoted.
       - name: Tag image as release
+        id: tag
         run: |
-          SRC="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${{ steps.resolve.outputs.short }}"
-          crane tag "$SRC" release
-          crane tag "$SRC" "${{ steps.resolve.outputs.version }}"
+          if [ "${{ steps.resolve.outputs.version }}" = "1.0." ]; then
+            SRC_TAG="sha-${{ steps.resolve.outputs.short }}"
+          else
+            SRC_TAG="${{ steps.resolve.outputs.version }}"
+          fi
+          crane tag "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:$SRC_TAG" release
+          echo "src_tag=$SRC_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Summary
         run: |
-          echo "Promoted \`sha-${{ steps.resolve.outputs.short }}\` → \`:release\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Promoted \`${{ steps.tag.outputs.src_tag }}\` → \`:release\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Trigger deploy webhook
         run: |

@@ -28,9 +28,11 @@ at runtime.
   so existing volumes keep their secret and sessions survive the upgrade.
   `SESSION_SECRET` still wins.
 - The compose healthchecks use `bun -e "fetch(.../api/health/ready)"` instead of
-  `wget`. Readiness checks the DB **and** the session secret, so a data volume the
-  app can't write marks the container unhealthy instead of failing only at login.
-  A file secret is cached only once it is valid (≥32 chars), so fixing the file
+  `wget`. Readiness checks the DB (open + `SELECT 1`, no write) **and** the
+  session secret. So a missing secret that can't be created (e.g. an unwritable
+  data volume on first start) marks the container unhealthy instead of failing
+  only at login. Readiness does **not** prove the volume is writable: there's no
+  write probe, to spare the Pi's SD card a write every 30 s. A file secret is cached only once it is valid (≥32 chars), so fixing the file
   needs no restart.
 - Build stages stay on Alpine: they only produce JS.
 - **Pinned build inputs** (security review of the first version):
@@ -46,8 +48,11 @@ at runtime.
   and `no-new-privileges`. Only `/app/data` and `/tmp` are writable.
 - **Patch freshness:** `build-image.yml` also rebuilds every Monday without cache,
   so glibc and CA fixes don't wait for a Dockerfile change. That run publishes
-  `latest` and a new `1.0.N` like any main build; production picks it up only
-  when it is promoted to `release`.
+  `latest` and a new `1.0.N` like any main build, and `promote-release.yml`
+  deploys it to test and then production like any main build. That run also
+  re-pushes `sha-<commit>`, so promotion tags `release` from the run's unique
+  `1.0.N` tag, never from `sha-<commit>`. Otherwise rolling back to an earlier
+  run would deploy the rebuilt image.
 
 ## Alternatives
 
