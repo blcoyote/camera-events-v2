@@ -7,6 +7,8 @@ import {
 import { openSqlite } from '#/features/shared/server/sqlite'
 import { existsSync } from 'node:fs'
 import { log } from '#/features/shared/server/log'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 vi.mock('#/features/shared/server/log', () => ({
   log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -212,5 +214,52 @@ describe('handleReadiness — DB check caching', () => {
     await handleReadiness('/tmp/db.db')
 
     expect(openSqlite).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('handleReadiness — real SQLite files', () => {
+  const originalSecret = process.env.SESSION_SECRET
+  let dir: string
+
+  beforeEach(async () => {
+    process.env.SESSION_SECRET = 's'.repeat(40)
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const sqlite = await vi.importActual<
+      typeof import('#/features/shared/server/sqlite')
+    >('#/features/shared/server/sqlite')
+    vi.mocked(existsSync).mockImplementation(fs.existsSync)
+    vi.mocked(openSqlite).mockImplementation(sqlite.openSqlite)
+    dir = fs.mkdtempSync(join(tmpdir(), 'health-'))
+  })
+
+  afterEach(async () => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    fs.rmSync(dir, { recursive: true, force: true })
+    if (originalSecret === undefined) delete process.env.SESSION_SECRET
+    else process.env.SESSION_SECRET = originalSecret
+  })
+
+  it('returns 503 when the file is not a SQLite database', async () => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const path = join(dir, 'garbage.db')
+    fs.writeFileSync(path, 'this is not a sqlite database'.repeat(300))
+
+    const result = await handleReadiness(path)
+
+    expect(result).toEqual({ status: 503, body: { status: 'degraded' } })
+  })
+
+  it('returns 200 for a valid SQLite database', async () => {
+    const sqlite = await vi.importActual<
+      typeof import('#/features/shared/server/sqlite')
+    >('#/features/shared/server/sqlite')
+    const path = join(dir, 'ok.db')
+    const db = await sqlite.openSqlite(path)
+    db.exec('CREATE TABLE t (id INTEGER)')
+    db.close()
+
+    const result = await handleReadiness(path)
+
+    expect(result).toEqual({ status: 200, body: { status: 'ok' } })
   })
 })

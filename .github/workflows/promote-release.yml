@@ -79,6 +79,13 @@ jobs:
             SRC_TAG="sha-${{ steps.resolve.outputs.short }}"
           else
             SRC_TAG="${{ steps.resolve.outputs.version }}"
+            # A run number and SHA that disagree must not silently deploy another commit
+            REV=$(crane config --platform linux/arm64 "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:$SRC_TAG" \
+              | grep -o '"org.opencontainers.image.revision": *"[0-9a-f]*"' | cut -d'"' -f4)
+            if [ "$REV" != "${{ steps.resolve.outputs.sha }}" ]; then
+              echo "$SRC_TAG was built from ${REV:-unknown}, not ${{ steps.resolve.outputs.sha }}" >&2
+              exit 1
+            fi
           fi
           crane tag "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:$SRC_TAG" release
           echo "src_tag=$SRC_TAG" >> "$GITHUB_OUTPUT"
