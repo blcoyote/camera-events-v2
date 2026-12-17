@@ -82,10 +82,19 @@ jobs:
             # A run number and SHA that disagree must not silently deploy another commit
             REV=$(crane config --platform linux/arm64 "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:$SRC_TAG" \
               | grep -o '"org.opencontainers.image.revision": *"[0-9a-f]*"' | cut -d'"' -f4)
-            if [ "$REV" != "${{ steps.resolve.outputs.sha }}" ]; then
-              echo "$SRC_TAG was built from ${REV:-unknown}, not ${{ steps.resolve.outputs.sha }}" >&2
+            # The SHA input may be abbreviated: match it as a prefix of the full revision
+            SHA="${{ steps.resolve.outputs.sha }}"
+            if ! echo "$SHA" | grep -Eq '^[0-9a-f]{7,40}$'; then
+              echo "SHA must be 7-40 lowercase hex characters: $SHA" >&2
               exit 1
             fi
+            case "$REV" in
+              "$SHA"*) ;;
+              *)
+                echo "$SRC_TAG was built from ${REV:-unknown}, not $SHA" >&2
+                exit 1
+                ;;
+            esac
           fi
           crane tag "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:$SRC_TAG" release
           echo "src_tag=$SRC_TAG" >> "$GITHUB_OUTPUT"
