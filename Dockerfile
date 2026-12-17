@@ -13,7 +13,8 @@ RUN go install github.com/canonical/chisel/cmd/chisel@v1.5.1
 RUN git init -q /chisel-releases \
     && git -C /chisel-releases fetch -q --depth 1 https://github.com/canonical/chisel-releases.git "$CHISEL_RELEASES_COMMIT" \
     && git -C /chisel-releases checkout -q FETCH_HEAD
-# base-files_chisel writes the package manifest that image scanners (Trivy, Grype) read.
+# base-files_chisel writes /var/lib/chisel/manifest.wall, the package list that
+# base-packages-check.yml compares (Trivy and Grype don't read it).
 RUN mkdir /rootfs && chisel cut --release /chisel-releases --arch "$TARGETARCH" --root /rootfs \
     base-files_base base-files_release-info base-files_chisel libc6_libs ca-certificates_data tzdata_zoneinfo \
     && mkdir -p /rootfs/app/data && chown 1234:1234 /rootfs/app/data

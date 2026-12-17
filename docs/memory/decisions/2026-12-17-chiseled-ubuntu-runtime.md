@@ -41,18 +41,25 @@ at runtime.
   - `chisel-releases` (slice definitions **and** the Ubuntu archive signing keys)
     is fetched at the commit in `CHISEL_RELEASES_COMMIT`, not the branch HEAD.
     Bump it by hand after reviewing the upstream diff.
-  - `base-files_chisel` writes `/var/lib/chisel/manifest.wall`, so Trivy and Grype
-    can see the Ubuntu packages.
+  - `base-files_chisel` writes `/var/lib/chisel/manifest.wall`, the image's list of
+    Ubuntu packages and versions. **Scanners don't read it:** Trivy 0.77 and Grype
+    0.124 find zero Ubuntu packages in the image (they only read
+    `/var/lib/dpkg/status`), so a clean scan proves nothing about glibc or openssl.
 - **Hardening:** app code (`.output/`) is root-owned and read-only to uid 1234.
   The compose app services run `read_only` with a `/tmp` tmpfs, `cap_drop: ALL`
   and `no-new-privileges`. Only `/app/data` and `/tmp` are writable.
-- **Patch freshness:** `build-image.yml` also rebuilds every Monday without cache,
-  so glibc and CA fixes don't wait for a Dockerfile change. That run publishes
-  `latest` and a new `1.0.N` like any main build, and `promote-release.yml`
-  deploys it to test and then production like any main build. That run also
-  re-pushes `sha-<commit>`, so promotion tags `release` from the run's unique
-  `1.0.N` tag, never from `sha-<commit>`. Otherwise rolling back to an earlier
-  run would deploy the rebuilt image.
+- **Patch freshness:** the chisel layer is cached and its inputs are pinned, so
+  Ubuntu fixes only arrive on a no-cache build. `base-packages-check.yml` runs
+  every Monday: it rebuilds just the chisel rootfs without cache and compares
+  its package versions with the `:release` image's manifest. Only if they differ
+  does it dispatch `build-image.yml` with `no_cache=true`, which then publishes
+  and deploys like any main build. Most weeks nothing is built or deployed.
+  The check lives in its own workflow on purpose: a skipped build inside
+  `build-image.yml` would still count as a successful run and trigger
+  `promote-release.yml` for an image that doesn't exist.
+- **Promotion source:** `promote-release.yml` tags `release` from the run's unique
+  `1.0.N` tag, not `sha-<commit>` (a no-cache rebuild of the same commit re-pushes
+  that tag), and fails if that image's revision label doesn't match the SHA.
 
 ## Alternatives
 

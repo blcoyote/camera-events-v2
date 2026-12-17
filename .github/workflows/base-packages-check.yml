@@ -1,0 +1,66 @@
+name: Check Ubuntu Base Packages
+
+# The chisel layer is cached and its inputs are pinned, so Ubuntu security fixes
+# (glibc, openssl, CA certificates) only reach the image on a no-cache build.
+# Weekly: rebuild just the chiseled rootfs and compare its package versions with
+# the deployed :release image. Only when they differ, start a no-cache image
+# build (which deploys like any main build). Scanners can't do this: Trivy and
+# Grype don't read chisel's manifest, so they see no Ubuntu packages at all.
+
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+  actions: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}:release
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # Both published architectures: production runs arm64, and the arm64 archive
+      # (ports.ubuntu.com) can publish an update at a different time than amd64.
+      # The chisel stage runs on the build platform, so arm64 needs no emulation.
+      - name: Compare package versions with the release image
+        id: diff
+        run: |
+          # One "name version" line per package in a chisel manifest
+          packages() {
+            zstd -dc "$1" | grep -o '"kind":"package","name":"[^"]*","version":"[^"]*"' \
+              | cut -d'"' -f8,12 | tr '"' ' ' | sort
+          }
+          changed=false
+          for arch in amd64 arm64; do
+            docker build --no-cache --platform "linux/$arch" --target chisel -t "chisel-$arch" .
+            docker create --name "fresh-$arch" "chisel-$arch" >/dev/null
+            docker cp "fresh-$arch:/rootfs/var/lib/chisel/manifest.wall" "fresh-$arch.wall"
+            docker create --platform "linux/$arch" --name "current-$arch" "$IMAGE" >/dev/null
+            # An image built before the manifest slice was added has none: treat as changed
+            docker cp "current-$arch:/var/lib/chisel/manifest.wall" "current-$arch.wall" || : > "current-$arch.wall"
+            packages "fresh-$arch.wall" > "fresh-$arch.txt"
+            [ -s "fresh-$arch.txt" ] || { echo "No packages found in the fresh $arch manifest" >&2; exit 1; }
+            if [ -s "current-$arch.wall" ]; then packages "current-$arch.wall" > "current-$arch.txt"; else : > "current-$arch.txt"; fi
+            if ! diff -u "current-$arch.txt" "fresh-$arch.txt" > "changes-$arch.txt"; then
+              changed=true
+              { echo "### Ubuntu packages changed ($arch)"; echo '```diff'; cat "changes-$arch.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          [ "$changed" = true ] || echo "Ubuntu packages unchanged on amd64 and arm64; no rebuild." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start a no-cache image build
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build-image.yml --ref main -f no_cache=true
