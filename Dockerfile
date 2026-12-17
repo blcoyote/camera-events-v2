@@ -1,4 +1,13 @@
-FROM oven/bun:1-alpine AS base
+# Bun's glibc build: the runtime is chiseled Ubuntu (glibc), not musl.
+FROM oven/bun:1-debian AS bun
+
+# Chiseled Ubuntu rootfs: only the slices Bun needs, no shell or package manager.
+FROM --platform=$BUILDPLATFORM golang:1-bookworm AS chisel
+ARG TARGETARCH
+RUN go install github.com/canonical/chisel/cmd/chisel@v1.5.1
+RUN mkdir /rootfs && chisel cut --release ubuntu-24.04 --arch "$TARGETARCH" --root /rootfs \
+    base-files_base base-files_release-info libc6_libs ca-certificates_data tzdata_zoneinfo \
+    && mkdir -p /rootfs/app/data && chown 1234:1234 /rootfs/app/data
 
 FROM --platform=$BUILDPLATFORM oven/bun:1-alpine AS deps
 WORKDIR /app
@@ -17,7 +26,7 @@ ARG BUILD_VERSION
 ARG BUILD_REVISION
 RUN bun run build
 
-FROM base AS runtime
+FROM scratch AS runtime
 ARG BUILD_VERSION=dev
 ARG BUILD_REVISION=unknown
 ARG BUILD_DATE=unknown
@@ -26,17 +35,15 @@ LABEL org.opencontainers.image.title="camera-events-v2" \
     org.opencontainers.image.revision="${BUILD_REVISION}" \
     org.opencontainers.image.created="${BUILD_DATE}"
 
-RUN apk add --no-cache openssl
-RUN addgroup -g 1234 -S app && adduser -u 1234 -S app -G app
+COPY --from=chisel /rootfs /
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
-RUN mkdir -p /app/data && chown 1234:1234 /app/data
 COPY --chown=1234:1234 --from=build /app/.output ./.output
 COPY --chown=1234:1234 --from=build /app/src/features/shared/server/frigate/assets ./.output/server/assets/assets
-COPY --chown=1234:1234 entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
-USER 1234
+USER 1234:1234
 ENV NODE_ENV=production
 ENV PORT=3000
+# Generated on first start and kept in the data volume; SESSION_SECRET overrides it.
+ENV SESSION_SECRET_FILE=/app/data/session_secret
 EXPOSE 3000
-ENTRYPOINT ["/app/entrypoint.sh"]
-CMD ["bun", "run", ".output/server"]
+CMD ["/usr/local/bin/bun", "run", ".output/server"]
