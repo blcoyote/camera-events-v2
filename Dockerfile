@@ -1,7 +1,7 @@
 # Pinned by tag + digest; bump all three oven/bun lines together (one Dependabot group)
 # so the build stages and the runtime binary run the same Bun version.
 # Bun's glibc build: the runtime is chiseled Ubuntu (glibc), not musl.
-FROM oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa AS bun
+FROM oven/bun:1.5.0-debian@sha256:5093ee12bc622d7a9bff71ead39a6f248e68d4161646ed6a208daa9464464709 AS bun
 
 # Chiseled Ubuntu rootfs: only the slices Bun needs, no shell or package manager.
 FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS chisel
@@ -19,7 +19,7 @@ RUN mkdir /rootfs && chisel cut --release /chisel-releases --arch "$TARGETARCH" 
     base-files_base base-files_release-info base-files_chisel libc6_libs ca-certificates_data tzdata_zoneinfo \
     && mkdir -p /rootfs/app/data && chown 1234:1234 /rootfs/app/data
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS deps
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS deps
 WORKDIR /app
 RUN apk add --no-cache python3 make g++
 COPY package.json bun.lock* ./
@@ -27,7 +27,7 @@ COPY project.inlang/settings.json ./project.inlang/settings.json
 COPY messages ./messages
 RUN bun install --frozen-lockfile
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS build
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
