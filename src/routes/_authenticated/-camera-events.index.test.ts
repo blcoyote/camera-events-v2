@@ -61,10 +61,6 @@ vi.mock('#/features/shared/hooks/useRefetchOnFocus', () => ({
   useRefetchOnFocus: vi.fn(),
 }))
 
-vi.mock('#/features/shared/hooks/useRefetchOnMount', () => ({
-  useRefetchOnMount: vi.fn(),
-}))
-
 vi.mock('#/features/shared/components/PullToRefreshIndicator', () => ({
   PullToRefreshIndicator: () => null,
 }))

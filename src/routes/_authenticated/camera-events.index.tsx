@@ -5,7 +5,6 @@ import { CameraEventsListPage } from '#/features/camera-events/pages/CameraEvent
 import { CameraEventsLoading } from '#/features/camera-events/components/CameraEventsLoading'
 import { usePullToRefresh } from '#/features/shared/hooks/usePullToRefresh'
 import { useRefetchOnFocus } from '#/features/shared/hooks/useRefetchOnFocus'
-import { useRefetchOnMount } from '#/features/shared/hooks/useRefetchOnMount'
 import { PullToRefreshIndicator } from '#/features/shared/components/PullToRefreshIndicator'
 import { getUserFavoritedEventIdsFn } from '#/features/shared/server/favorites/favorites-fns'
 
@@ -46,7 +45,7 @@ function CameraEventsRoute() {
   const favoritedIds = new Set<string>(favoritedEventIds)
 
   const onRefresh = async () => {
-    clearCacheFn().catch(() => {})
+    await clearCacheFn().catch(() => {})
     await router.invalidate()
   }
 
@@ -55,7 +54,6 @@ function CameraEventsRoute() {
     onRefresh,
   })
 
-  useRefetchOnMount({ onRefresh })
   useRefetchOnFocus({ onRefresh })
 
   return (
