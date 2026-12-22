@@ -74,6 +74,12 @@ describe('getHeaderAuthState', () => {
     expect(state.signInHref).toBe('/api/auth/google')
   })
 
+  it('signInHref carries returnTo', () => {
+    expect(getHeaderAuthState(null, '/camera-events/a?x=1').signInHref).toBe(
+      '/api/auth/google?returnTo=%2Fcamera-events%2Fa%3Fx%3D1',
+    )
+  })
+
   it('signOutAction is /api/auth/logout', () => {
     const state = getHeaderAuthState(makeUser())
     expect(state.signOutAction).toBe('/api/auth/logout')

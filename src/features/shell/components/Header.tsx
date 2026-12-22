@@ -8,6 +8,7 @@ import { useBreadcrumbs } from '#/features/shared/navigation/useBreadcrumbs'
 import { useStandaloneAuth } from '#/features/auth/hooks/useStandaloneAuth'
 import { useSessionRefresh } from '#/features/auth/hooks/useSessionRefresh'
 import { Button } from '#/features/shared/components/ui/button'
+import { getSignInHref } from '#/features/shared/utils/signInHref'
 import type { SessionData } from '#/features/shared/server/session'
 
 interface NavLink {
@@ -15,7 +16,10 @@ interface NavLink {
   to: string
 }
 
-export function getHeaderAuthState(user: SessionData | null): {
+export function getHeaderAuthState(
+  user: SessionData | null,
+  returnTo?: string,
+): {
   showSignIn: boolean
   userName: string | null
   avatarUrl: string | null
@@ -42,7 +46,7 @@ export function getHeaderAuthState(user: SessionData | null): {
         ? user.firstName[0].toUpperCase()
         : '?'
       : null,
-    signInHref: '/api/auth/google',
+    signInHref: getSignInHref(returnTo),
     signOutAction: '/api/auth/logout',
     navLinks,
     sessionExpiresAt: user?.expiresAt,
@@ -51,11 +55,15 @@ export function getHeaderAuthState(user: SessionData | null): {
 
 export default function Header() {
   const { user } = useRouteContext({ from: '__root__' })
-  const state = getHeaderAuthState(user)
+  const { pathname, search } = useRouterState({ select: (s) => s.location })
+  const { returnTo } = search as Record<string, unknown>
+  const state = getHeaderAuthState(
+    user,
+    pathname === '/' && typeof returnTo === 'string' ? returnTo : undefined,
+  )
   const { onClick: onSignIn } = useStandaloneAuth(state.signInHref)
   useSessionRefresh(!!user, state.sessionExpiresAt)
   const { title, back } = getTitleBar(useBreadcrumbs())
-  const { pathname, search } = useRouterState({ select: (s) => s.location })
   const active = getActiveTab(pathname, search as Record<string, unknown>)
 
   return (

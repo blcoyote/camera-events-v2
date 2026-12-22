@@ -131,3 +131,18 @@ describe('Header desktop nav', () => {
     })
   })
 })
+
+describe('Header sign-in button', () => {
+  it.each([
+    ['/', '/settings', '/api/auth/google?returnTo=%2Fsettings'],
+    ['/', 5, '/api/auth/google'],
+    ['/cameras', '/settings', '/api/auth/google'],
+  ])('on %s with returnTo %j links to %s', (pathname, returnTo, href) => {
+    mockUser = null
+    mockLocation = { pathname, search: { returnTo } }
+    render(<Header />)
+    expect(
+      screen.getByRole('link', { name: 'Sign in with Google' }),
+    ).toHaveAttribute('href', href)
+  })
+})
