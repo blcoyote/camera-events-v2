@@ -979,3 +979,39 @@ describe('getEventClipStream timeout', () => {
     expect(result.ok).toBe(false)
   })
 })
+
+describe('cache writes after a clear', () => {
+  const originalEnv = process.env.FRIGATE_URL
+  const originalFetch = globalThis.fetch
+
+  beforeEach(() => {
+    clearFrigateCache()
+    process.env.FRIGATE_URL = FRIGATE_URL
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    clearFrigateCache()
+    if (originalEnv === undefined) delete process.env.FRIGATE_URL
+    else process.env.FRIGATE_URL = originalEnv
+  })
+
+  it.each(['getEvent', 'getEventUncached'] as const)(
+    '%s returns but does not cache a response that was in flight during a clear',
+    async (name) => {
+      const client = await import('./client')
+      const fetchMock = mockFetchJson(MOCK_EVENT)
+      globalThis.fetch = fetchMock
+      fetchMock.mockImplementationOnce(() => {
+        clearFrigateCache()
+        return Promise.resolve(new Response(JSON.stringify(MOCK_EVENT)))
+      })
+
+      const first = await client[name]('abc123')
+      await client.getEvent('abc123')
+
+      expect(first).toEqual({ ok: true, data: MOCK_EVENT })
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    },
+  )
+})

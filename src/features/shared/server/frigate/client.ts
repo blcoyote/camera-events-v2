@@ -109,6 +109,7 @@ async function frigateGet<T>(
     return cached as FrigateResult<T>
   }
 
+  const { generation } = frigateCache
   const result = await frigateFetch(
     path,
     params,
@@ -116,7 +117,7 @@ async function frigateGet<T>(
     timeoutMs,
   )
 
-  if (result.ok) {
+  if (result.ok && frigateCache.generation === generation) {
     frigateCache.set(url, result)
   }
 
@@ -189,13 +190,16 @@ export async function getEventUncached(
   if (process.env.FRIGATE_MOCK === 'true')
     return (await loadMock()).getEvent(eventId, timeoutMs)
   const path = `/api/events/${eventId}`
+  const { generation } = frigateCache
   const result = await frigateFetch(
     path,
     undefined,
     (res) => res.json() as Promise<FrigateEvent>,
     timeoutMs,
   )
-  if (result.ok) frigateCache.set(buildUrl(path), result)
+  if (result.ok && frigateCache.generation === generation) {
+    frigateCache.set(buildUrl(path), result)
+  }
   return result
 }
 
