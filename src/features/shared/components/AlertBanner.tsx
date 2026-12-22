@@ -46,9 +46,19 @@ export default function AlertBanner({
   error?: string
   status?: string
 }) {
-  const message = getAlertMessage(error, status)
+  const incoming = getAlertMessage(error, status)
+  // Held in state: the URL cleanup below empties the props.
+  const [message, setMessage] = useState(() => incoming)
   const [dismissed, setDismissed] = useState(false)
   const bannerRef = useRef<HTMLDivElement>(null)
+
+  if (
+    incoming &&
+    (incoming.text !== message?.text || incoming.type !== message.type)
+  ) {
+    setMessage(incoming)
+    setDismissed(false)
+  }
 
   useEffect(() => {
     if (message && bannerRef.current) {
@@ -57,13 +67,13 @@ export default function AlertBanner({
   }, [message])
 
   useEffect(() => {
-    if (message && typeof window !== 'undefined') {
+    if (getAlertMessage(error, status)) {
       const url = new URL(window.location.href)
       url.searchParams.delete('error')
       url.searchParams.delete('status')
       window.history.replaceState({}, '', url.toString())
     }
-  }, [message])
+  }, [error, status])
 
   if (!message || dismissed) return null
 
