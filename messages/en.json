@@ -30,6 +30,8 @@
   "push_labels_more": "{labels} +{more} more",
   "push_camera_offline": "Camera went offline — no frames received",
   "push_camera_online": "Camera is back online",
+  "push_test_title": "Test Notification",
+  "push_test_body": "Push notifications are working!",
   "push_share_title": "{name} shared an event",
   "push_share_body": "{label} · {camera}",
   "shell_tab_cameras": "Cameras",
@@ -252,6 +254,7 @@
       }
     }
   ],
+  "settings_test_not_delivered": "No notification was delivered. Try turning notifications off and on again.",
   "settings_enabled": "Notifications are enabled",
   "settings_working": "Working...",
   "settings_sending": "Sending...",

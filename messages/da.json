@@ -30,6 +30,8 @@
   "push_labels_more": "{labels} +{more} mere",
   "push_camera_offline": "Kameraet gik offline — ingen billeder modtaget",
   "push_camera_online": "Kameraet er online igen",
+  "push_test_title": "Testnotifikation",
+  "push_test_body": "Pushnotifikationer virker!",
   "push_share_title": "{name} delte en hændelse",
   "push_share_body": "{label} · {camera}",
   "shell_tab_cameras": "Kameraer",
@@ -252,6 +254,7 @@
       }
     }
   ],
+  "settings_test_not_delivered": "Ingen notifikation blev leveret. Prøv at slå notifikationer fra og til igen.",
   "settings_enabled": "Notifikationer er aktiveret",
   "settings_working": "Arbejder...",
   "settings_sending": "Sender...",

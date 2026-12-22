@@ -50,3 +50,30 @@ describe('usePushSubscription subscribe body', () => {
     expect(JSON.parse(call![1].body).locale).toBe('da')
   })
 })
+
+describe('usePushSubscription sendTest', () => {
+  async function sendTestWith(response: object) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    const { result } = renderHook(() => usePushSubscription())
+    let sent: number | null | undefined
+    await act(async () => {
+      sent = await result.current.sendTest()
+    })
+    return { sent, error: result.current.error }
+  }
+
+  it('returns null and sets an error when the request fails', async () => {
+    const { sent, error } = await sendTestWith({ ok: false })
+    expect(sent).toBeNull()
+    expect(error).not.toBeNull()
+  })
+
+  it('returns 0 without an error when nothing was delivered', async () => {
+    const { sent, error } = await sendTestWith({
+      ok: true,
+      json: async () => ({ sent: 0 }),
+    })
+    expect(sent).toBe(0)
+    expect(error).toBeNull()
+  })
+})

@@ -384,6 +384,72 @@ describe('handleTest', () => {
     expect(result.status).toBe(200)
     expect(result.body).toEqual({ sent: 1 })
   })
+  it('does not count an expired subscription as sent', async () => {
+    vi.mocked(isPushEnabled).mockReturnValue(true)
+    vi.mocked(sendPushNotification).mockResolvedValue('expired')
+    vi.mocked(getPushStore).mockReturnValue({
+      getSubscriptionsByUserId: vi.fn(() => [
+        { endpoint: 'https://push.example.com/1', p256dh: 'k1', auth: 'a1' },
+      ]),
+    } as any)
+
+    const result = await handleTest('user1')
+
+    expect(result.body).toEqual({ sent: 0 })
+  })
+
+  it('counts only sent among mixed sent, expired and rejected', async () => {
+    vi.mocked(isPushEnabled).mockReturnValue(true)
+    vi.mocked(sendPushNotification)
+      .mockResolvedValueOnce('sent')
+      .mockResolvedValueOnce('expired')
+      .mockRejectedValueOnce(new Error('Network error'))
+    vi.mocked(getPushStore).mockReturnValue({
+      getSubscriptionsByUserId: vi.fn(() => [
+        { endpoint: 'https://push.example.com/1', p256dh: 'k1', auth: 'a1' },
+        { endpoint: 'https://push.example.com/2', p256dh: 'k2', auth: 'a2' },
+        { endpoint: 'https://push.example.com/3', p256dh: 'k3', auth: 'a3' },
+      ]),
+    } as any)
+
+    const result = await handleTest('user1')
+
+    expect(result.body).toEqual({ sent: 1 })
+  })
+
+  it('writes the text in each subscription locale, falling back to English', async () => {
+    vi.mocked(isPushEnabled).mockReturnValue(true)
+    vi.mocked(sendPushNotification).mockResolvedValue('sent')
+    vi.mocked(getPushStore).mockReturnValue({
+      getSubscriptionsByUserId: vi.fn(() =>
+        ['da', 'en', 'fr'].map((locale) => ({
+          endpoint: `https://push.example.com/${locale}`,
+          p256dh: 'k',
+          auth: 'a',
+          locale,
+        })),
+      ),
+    } as any)
+
+    await handleTest('user1')
+
+    const [da, en, unknown] = vi
+      .mocked(sendPushNotification)
+      .mock.calls.map((call) => call[1])
+    const english = {
+      title: 'Test Notification',
+      body: 'Push notifications are working!',
+      url: '/',
+      tag: 'push-test',
+    }
+    expect(da).toEqual({
+      ...english,
+      title: 'Testnotifikation',
+      body: 'Pushnotifikationer virker!',
+    })
+    expect(en).toEqual(english)
+    expect(unknown).toEqual(english)
+  })
 })
 
 describe('handleGetPreferences', () => {
