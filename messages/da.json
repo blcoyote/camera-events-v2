@@ -146,6 +146,8 @@
   "favorites_empty_title": "Ingen favoritter endnu",
   "favorites_empty_hint": "Tryk på hjertet på en hændelse for at gemme den her",
   "favorites_browse": "Gå til hændelser",
+  "favorites_load_error": "Kunne ikke indlæse favoritter. Tjek at Frigate kører.",
+  "favorites_load_incomplete": "Nogle favoritter kunne ikke indlæses.",
   "favorites_grid_label": "Favoritmarkerede hændelser",
   "favorites_filter_all": "Alle",
   "favorites_filter_favorites": "Favoritter",

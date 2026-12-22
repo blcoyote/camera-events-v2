@@ -7,7 +7,7 @@ import {
   getEvent,
 } from '#/features/shared/server/frigate/client'
 import { getUserStore } from '#/features/shared/server/users/user-store'
-import type { FavoriteEntry } from './types'
+import type { FavoriteEntry, FavoritesPageData } from './types'
 import { getFavoritesStore } from './favorites-store'
 import type { FavoritesStore } from './favorites-store'
 import { log } from '#/features/shared/server/log'
@@ -180,9 +180,10 @@ async function mapLimited<T, R>(
 
 /**
  * Pure handler for the Favorites page: own favorites merged with received
- * shares, newest activity first. Non-ok Frigate results are dropped.
+ * shares, newest activity first. Non-ok Frigate results are dropped; any other
+ * than 404 (deleted in Frigate) also marks the result incomplete.
  */
-export async function getFavoritesPageHandler(): Promise<FavoriteEntry[]> {
+export async function getFavoritesPageHandler(): Promise<FavoritesPageData> {
   const userId = await requireSession()
   const store = await getFavoritesStore()
   const users = await getUserStore()
@@ -223,7 +224,8 @@ export async function getFavoritesPageHandler(): Promise<FavoriteEntry[]> {
       sharedBy: e.senders.map((sub) => senderName(users, sub)),
     })
   })
-  return entries
+  const incomplete = results.some((r) => !r.ok && r.status !== 404)
+  return { entries, incomplete }
 }
 
 /** Sender names (oldest first, deduped) of the caller's shares of one event. */

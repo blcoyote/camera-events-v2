@@ -522,13 +522,16 @@ describe('getFavoritesPageHandler', () => {
   })
 
   it('returns [] when nothing favorited or shared', async () => {
-    expect(await getFavoritesPageHandler()).toEqual([])
+    expect(await getFavoritesPageHandler()).toEqual({
+      entries: [],
+      incomplete: false,
+    })
     expect(mockGetEvent).not.toHaveBeenCalled()
   })
 
   it('favorites only: favorited true, sharedBy empty', async () => {
     _testStore!.addFavorite(USER, 'event-1')
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result).toHaveLength(1)
     expect(result[0].event.id).toBe('event-1')
     expect(result[0].favorited).toBe(true)
@@ -538,7 +541,7 @@ describe('getFavoritesPageHandler', () => {
   it('shares only: favorited false, sharedBy has sender name', async () => {
     users['alice'] = { first_name: 'Alice', email: 'a@x.dk' }
     _testStore!.addShare('event-1', 'alice', USER)
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result).toHaveLength(1)
     expect(result[0].favorited).toBe(false)
     expect(result[0].sharedBy).toEqual(['Alice'])
@@ -548,7 +551,7 @@ describe('getFavoritesPageHandler', () => {
     users['alice'] = { first_name: 'Alice', email: 'a@x.dk' }
     _testStore!.addFavorite(USER, 'event-1')
     _testStore!.addShare('event-1', 'alice', USER)
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result).toHaveLength(1)
     expect(result[0].favorited).toBe(true)
     expect(result[0].sharedBy).toEqual(['Alice'])
@@ -576,7 +579,7 @@ describe('getFavoritesPageHandler', () => {
         createdAt: '2026-01-01 13:00:00',
       },
     ])
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result[0].sharedBy).toEqual(['bob@x.dk', null, 'Alice'])
   })
 
@@ -589,7 +592,7 @@ describe('getFavoritesPageHandler', () => {
       { eventId: 'old', senderId: 'a', createdAt: '2026-01-03 10:00:00' },
       { eventId: 'new', senderId: 'a', createdAt: '2026-01-02 12:00:00' },
     ])
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result.map((e) => e.event.id)).toEqual(['old', 'new', 'mid'])
   })
 
@@ -609,7 +612,7 @@ describe('getFavoritesPageHandler', () => {
       active--
       return { ok: true, data: makeEvent(id) }
     })
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(peak).toBeLessThanOrEqual(10)
     expect(result.map((e) => e.event.id)).toEqual(ids)
   })
@@ -624,9 +627,24 @@ describe('getFavoritesPageHandler', () => {
           : { ok: true, data: makeEvent(id) },
       ),
     )
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result.map((e) => e.event.id)).toEqual(['event-1'])
   })
+  it.each([
+    [404, false],
+    [500, true],
+    [undefined, true],
+  ])(
+    'a lookup failing with status %s gives incomplete=%s',
+    async (status, incomplete) => {
+      _testStore!.addFavorite(USER, 'event-1')
+      mockGetEvent.mockResolvedValue({ ok: false, error: 'nope', status })
+      expect(await getFavoritesPageHandler()).toEqual({
+        entries: [],
+        incomplete,
+      })
+    },
+  )
 })
 
 // ─── received shares ──────────────────────────────────────────────────────────

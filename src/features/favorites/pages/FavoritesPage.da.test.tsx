@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe('FavoritesPage (da)', () => {
   it('renders the empty state in Danish', () => {
-    render(<FavoritesPage entries={[]} />)
+    render(<FavoritesPage incomplete={false} entries={[]} />)
     expect(screen.getByText('Ingen favoritter endnu')).toBeInTheDocument()
     expect(screen.getByText('Gå til hændelser')).toBeInTheDocument()
   })
@@ -33,6 +33,7 @@ describe('FavoritesPage (da)', () => {
   it('renders the filter group label in Danish', () => {
     render(
       <FavoritesPage
+        incomplete={false}
         entries={[
           {
             event: { id: 'e' } as never,
@@ -44,6 +45,24 @@ describe('FavoritesPage (da)', () => {
     )
     expect(
       screen.getByRole('group', { name: 'Filtrér favoritter' }),
+    ).toBeInTheDocument()
+  })
+  it('renders the load error and the notice in Danish', () => {
+    render(<FavoritesPage entries={[]} incomplete />)
+    expect(
+      screen.getByText('Kunne ikke indlæse favoritter. Tjek at Frigate kører.'),
+    ).toBeInTheDocument()
+    cleanup()
+    render(
+      <FavoritesPage
+        incomplete
+        entries={[
+          { event: { id: 'e' } as never, favorited: true, sharedBy: [] },
+        ]}
+      />,
+    )
+    expect(
+      screen.getByText('Nogle favoritter kunne ikke indlæses.'),
     ).toBeInTheDocument()
   })
 })

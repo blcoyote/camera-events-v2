@@ -146,6 +146,8 @@
   "favorites_empty_title": "No favorites yet",
   "favorites_empty_hint": "Tap the heart on any event to save it here",
   "favorites_browse": "Browse events",
+  "favorites_load_error": "Could not load favorites. Check that Frigate is running.",
+  "favorites_load_incomplete": "Some favorites could not be loaded.",
   "favorites_grid_label": "Favorited events",
   "favorites_filter_all": "All",
   "favorites_filter_favorites": "Favorites",
