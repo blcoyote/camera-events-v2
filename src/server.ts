@@ -8,6 +8,7 @@ import {
   startMetrics,
   withRequestMetrics,
 } from '#/features/shared/server/metrics'
+import { renewPreferenceCookies } from '#/features/shared/server/preference-cookies'
 import { startTracing, withRequestSpan } from '#/features/shared/server/tracing'
 import { paraglideMiddleware } from '#/paraglide/server.js'
 
@@ -24,7 +25,9 @@ const handler = createStartHandler(defaultStreamHandler)
 // request would only matter for delocalised URLs (redirect-loop risk).
 const fetch: typeof handler = withRequestMetrics(
   withRequestSpan((req, ...rest) =>
-    paraglideMiddleware(req, () => handler(req, ...rest)),
+    paraglideMiddleware(req, async () =>
+      renewPreferenceCookies(req, await handler(req, ...rest)),
+    ),
   ),
 )
 

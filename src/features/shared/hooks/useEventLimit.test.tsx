@@ -4,6 +4,7 @@ import { render, cleanup } from '@testing-library/react'
 import {
   readEventLimit,
   readEventLimitFromCookies,
+  repairEventLimitCookie,
   useEventLimit,
   EVENT_LIMIT_KEY,
   EVENT_LIMIT_COOKIE,
@@ -152,5 +153,61 @@ describe('useEventLimit', () => {
 
     expect(renders[0]).toBe(DEFAULT_EVENT_LIMIT)
     expect(renders[renders.length - 1]).toBe(60)
+  })
+})
+
+describe('repairEventLimitCookie', () => {
+  beforeEach(() => {
+    // Earlier suites leave a localStorage stub behind.
+    vi.unstubAllGlobals()
+    localStorage.clear()
+    document.cookie = 'event-limit=; Max-Age=0; path=/'
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+    document.cookie = 'event-limit=; Max-Age=0; path=/'
+    vi.unstubAllGlobals()
+  })
+
+  it('restores a lapsed cookie from localStorage', () => {
+    localStorage.setItem(EVENT_LIMIT_KEY, '100')
+    repairEventLimitCookie()
+    expect(document.cookie).toContain('event-limit=100')
+  })
+
+  it('overwrites a cookie that differs from localStorage', () => {
+    localStorage.setItem(EVENT_LIMIT_KEY, '60')
+    document.cookie = 'event-limit=30; path=/'
+    repairEventLimitCookie()
+    expect(document.cookie).toContain('event-limit=60')
+  })
+
+  it.each([null, '500', 'not json'])(
+    'writes nothing when localStorage holds %s',
+    (stored) => {
+      if (stored !== null) localStorage.setItem(EVENT_LIMIT_KEY, stored)
+      repairEventLimitCookie()
+      expect(document.cookie).not.toContain('event-limit')
+    },
+  )
+
+  it('swallows localStorage errors', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('SecurityError')
+      },
+      clear: () => {},
+    })
+    expect(() => repairEventLimitCookie()).not.toThrow()
+  })
+
+  it('does nothing on the server', () => {
+    const getItem = vi.fn()
+    vi.stubGlobal('localStorage', { getItem, clear: () => {} })
+    vi.stubGlobal('document', undefined)
+    repairEventLimitCookie()
+    vi.unstubAllGlobals()
+    expect(getItem).not.toHaveBeenCalled()
   })
 })

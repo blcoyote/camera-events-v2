@@ -21,12 +21,17 @@ function parseEventLimit(raw: string | null | undefined): number | null {
   return null
 }
 
-/** Read the saved event limit from a cookie string (works on server and client). */
-export function readEventLimitFromCookies(cookieHeader: string): number {
+/** The valid event limit in a cookie string, or null. */
+export function findEventLimitInCookies(cookieHeader: string): number | null {
   const match = cookieHeader.match(
     new RegExp(`(?:^|;\\s*)${EVENT_LIMIT_COOKIE}=(\\d+)`),
   )
-  return parseEventLimit(match?.[1]) ?? DEFAULT_EVENT_LIMIT
+  return parseEventLimit(match?.[1])
+}
+
+/** Read the saved event limit from a cookie string (works on server and client). */
+export function readEventLimitFromCookies(cookieHeader: string): number {
+  return findEventLimitInCookies(cookieHeader) ?? DEFAULT_EVENT_LIMIT
 }
 
 /** Read the saved event limit from localStorage (SSR-safe, returns default on server). */
@@ -46,6 +51,21 @@ export function readEventLimit(): number {
 
 function setEventLimitCookie(value: number) {
   document.cookie = `${EVENT_LIMIT_COOKIE}=${value};path=/;max-age=31536000;SameSite=Lax`
+}
+
+// Safari drops script-written cookies after about 7 days; localStorage outlives them.
+export function repairEventLimitCookie() {
+  if (typeof document === 'undefined') return
+  try {
+    const stored = localStorage.getItem(EVENT_LIMIT_KEY)
+    if (!stored) return
+    const limit = parseEventLimit(String(JSON.parse(stored)))
+    if (limit !== null && limit !== findEventLimitInCookies(document.cookie)) {
+      setEventLimitCookie(limit)
+    }
+  } catch {
+    // Corrupted or inaccessible storage: keep whatever cookie there is
+  }
 }
 
 /** React hook for the event limit setting (syncs localStorage + cookie). */
