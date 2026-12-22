@@ -110,7 +110,7 @@ User-facing Danish equivalents of the terms above, approved 2026-10-31. UI copy 
 | Live view                            | Live-visning                        |                                                 |
 | Snapshot                             | Stillbillede                        |                                                 |
 | Clip                                 | Klip                                |                                                 |
-| Download                             | Hent                                | "Hent klip"                                     |
+| Save                                 | Gem                                 | "Gem klip"                                      |
 | Online / Offline                     | Online / Offline                    |                                                 |
 | Availability notifications           | Kamerastatus-notifikationer         |                                                 |
 | Preference (per camera)              | Kameravalg                          |                                                 |

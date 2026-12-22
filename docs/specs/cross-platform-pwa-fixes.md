@@ -140,6 +140,8 @@ Add the missing `apple-mobile-web-app-capable` meta tag to the `head()` meta arr
 
 ### Issue 3: iOS Standalone Download Fix
 
+> **Superseded (2026-12-22):** iOS opens the blob in a file preview instead of saving it. iPhone and iPad now use the share sheet; see `docs/memory/decisions/2026-12-22-ios-save-via-share-sheet.md`.
+
 **File:** `src/features/camera-events/components/CameraEventDetailPage.tsx`
 
 Replace `<a href download>` with a JavaScript-driven download using `fetch()` + `Blob` + `URL.createObjectURL()` + programmatic click on a temporary `<a>`. This works across all platforms including iOS standalone. The `<a download>` attribute is silently ignored in iOS standalone PWA mode, causing navigation away from the app.

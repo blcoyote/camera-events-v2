@@ -407,9 +407,32 @@ describe('CameraEventDetailPage', () => {
       )
       expect(mockDownloadActions).toHaveBeenCalledWith({
         eventId: makeEvent().id,
+        camera: makeEvent().camera,
+        label: makeEvent().label,
+        startTime: makeEvent().start_time,
         hasClip: true,
         hasSnapshot: false,
       })
+    })
+
+    it('remounts DownloadActions for another event, dropping a ready file', () => {
+      mockDownloadActions.mockImplementation(((props: { eventId: string }) => {
+        const [mountedFor] = React.useState(props.eventId)
+        return React.createElement(
+          'span',
+          { 'data-testid': 'mounted-for' },
+          mountedFor,
+        )
+      }) as unknown as () => null)
+      try {
+        const { rerender } = render(
+          <CameraEventDetailPage result={successResult({ id: 'a' })} />,
+        )
+        rerender(<CameraEventDetailPage result={successResult({ id: 'b' })} />)
+        expect(screen.getByTestId('mounted-for')).toHaveTextContent('b')
+      } finally {
+        mockDownloadActions.mockImplementation(() => null)
+      }
     })
 
     it('renders labelled Favorite and Share buttons after the media', () => {

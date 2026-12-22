@@ -233,7 +233,7 @@ The upstream scale is 12 / 14 / 16 / 18 / 24 / 36 / 54 / 76. The app uses up to 
 
 ### Named Rules
 
-**The Literal Label Rule.** Use sentence case and short sentences, with no exclamation marks in the UI. Labels say exactly what happens ("Save changes", "Download clip").
+**The Literal Label Rule.** Use sentence case and short sentences, with no exclamation marks in the UI. Labels say exactly what happens ("Save changes", "Save clip").
 
 ## Layout
 
