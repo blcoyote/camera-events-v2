@@ -138,6 +138,23 @@ describe('useFavoriteToggle', () => {
     })
   })
 
+  describe('repeated failure', () => {
+    it('clears the previous error when a new attempt starts', async () => {
+      mockToggleFavoriteFn.mockRejectedValueOnce(new Error('Server error'))
+      const { result } = renderHook(() => useFavoriteToggle(EVENT_ID, false))
+      await act(async () => {
+        await result.current.toggle()
+      })
+
+      mockToggleFavoriteFn.mockReturnValue(new Promise(() => {}))
+      act(() => {
+        result.current.toggle()
+      })
+
+      expect(result.current.error).toBeNull()
+    })
+  })
+
   describe('debounce guard', () => {
     it('ignores a second toggle() call while pending', async () => {
       let resolve!: (v: { favorited: boolean }) => void

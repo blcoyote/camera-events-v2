@@ -15,6 +15,8 @@ export function useFavoriteToggle(eventId: string, initialFavorited: boolean) {
 
     const prev = favorited
     setPending(true)
+    // Cleared so a repeated failure is a change the button can show again.
+    setError(null)
 
     try {
       const result = await toggleFavoriteFn({ data: { eventId } })
