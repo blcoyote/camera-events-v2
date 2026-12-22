@@ -593,6 +593,27 @@ describe('getFavoritesPageHandler', () => {
     expect(result.map((e) => e.event.id)).toEqual(['old', 'new', 'mid'])
   })
 
+  it('fetches 300 favorites at most 10 at a time, keeping the order', async () => {
+    const ids = Array.from({ length: 300 }, (_, i) => `event-${i}`)
+    vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
+      ids.map((eventId, i) => ({
+        eventId,
+        createdAt: String(1000 - i).padStart(4, '0'),
+      })),
+    )
+    let active = 0
+    let peak = 0
+    mockGetEvent.mockImplementation(async (id: string) => {
+      peak = Math.max(peak, ++active)
+      await new Promise((r) => setTimeout(r, Number(id.slice(6)) % 3))
+      active--
+      return { ok: true, data: makeEvent(id) }
+    })
+    const result = await getFavoritesPageHandler()
+    expect(peak).toBeLessThanOrEqual(10)
+    expect(result.map((e) => e.event.id)).toEqual(ids)
+  })
+
   it('drops entries whose Frigate event is missing', async () => {
     _testStore!.addFavorite(USER, 'event-1')
     _testStore!.addFavorite(USER, 'event-missing')

@@ -160,6 +160,24 @@ export async function getUserFavoritedEventIdsHandler(): Promise<string[]> {
   return store.getUserFavoritedEventIds(userId)
 }
 
+/** Like Promise.all over items, with at most `limit` calls in flight. */
+async function mapLimited<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = []
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      results[i] = await fn(items[i])
+    }
+  }
+  await Promise.all(Array.from({ length: limit }, worker))
+  return results
+}
+
 /**
  * Pure handler for the Favorites page: own favorites merged with received
  * shares, newest activity first. Non-ok Frigate results are dropped.
@@ -194,7 +212,7 @@ export async function getFavoritesPageHandler(): Promise<FavoriteEntry[]> {
   const ids = [...byEvent.keys()].sort((a, b) =>
     byEvent.get(b)!.latest.localeCompare(byEvent.get(a)!.latest),
   )
-  const results = await Promise.all(ids.map((id) => getEvent(id)))
+  const results = await mapLimited(ids, 10, (id) => getEvent(id))
   const entries: FavoriteEntry[] = []
   results.forEach((r, i) => {
     if (!r.ok) return
