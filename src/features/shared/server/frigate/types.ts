@@ -23,7 +23,8 @@ export interface FrigateEvent {
   sub_label: string | null
   camera: string
   start_time: number
-  end_time: number
+  /** null until Frigate has ended the event. */
+  end_time: number | null
   false_positive: boolean | null
   zones: string[]
   thumbnail: string

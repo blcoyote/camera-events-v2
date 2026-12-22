@@ -209,6 +209,7 @@
   "details_duration_seconds": "{seconds}s",
   "details_duration_minutes": "{minutes}m",
   "details_duration_minutes_seconds": "{minutes}m {seconds}s",
+  "details_duration_ongoing": "Ongoing",
   "settings_account": "Account",
   "settings_appearance": "Appearance",
   "settings_language_label": "Language",

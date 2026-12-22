@@ -928,6 +928,7 @@ describe('CameraEventDetailPage in Danish', () => {
       expect(formatDuration(100, 130)).toBe('30 s')
       expect(formatDuration(100, 280)).toBe('3 min')
       expect(formatDuration(100, 235)).toBe('2 min 15 s')
+      expect(formatDuration(100, null)).toBe('I gang')
     } finally {
       restore()
     }

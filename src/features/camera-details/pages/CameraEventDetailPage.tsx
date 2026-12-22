@@ -91,7 +91,11 @@ export function formatTimestamp(unixSeconds: number): string {
   return formatDateTime(unixSeconds, getLocale())
 }
 
-export function formatDuration(startTime: number, endTime: number): string {
+export function formatDuration(
+  startTime: number,
+  endTime: number | null,
+): string {
+  if (endTime === null) return m.details_duration_ongoing()
   const diff = Math.round(endTime - startTime)
   if (diff < 60) return m.details_duration_seconds({ seconds: diff })
   const minutes = Math.floor(diff / 60)

@@ -209,6 +209,7 @@
   "details_duration_seconds": "{seconds} s",
   "details_duration_minutes": "{minutes} min",
   "details_duration_minutes_seconds": "{minutes} min {seconds} s",
+  "details_duration_ongoing": "I gang",
   "settings_account": "Konto",
   "settings_appearance": "Udseende",
   "settings_language_label": "Sprog",
