@@ -1,8 +1,13 @@
-import { describe, it, expect } from 'vitest'
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { withLocale } from '#/test-utils/locale'
 import { HeadContent } from '@tanstack/react-router'
 import { Route } from './__root'
 import { buildThemeInitScript } from '#/features/shared/hooks/themeMode'
+import { getCurrentUserFn } from '#/features/auth/server/auth'
+import { setKnownUser } from '#/features/auth/utils/knownUser'
+
+vi.mock('#/features/auth/server/auth', () => ({ getCurrentUserFn: vi.fn() }))
 
 type Meta = Record<string, unknown>
 
@@ -115,5 +120,36 @@ describe('root route localisation', () => {
     } finally {
       restore()
     }
+  })
+})
+
+describe('root route beforeLoad', () => {
+  const user = { sub: 's', firstName: 'A', email: 'a@b.c', avatarUrl: '' }
+  const fetchUser = vi.mocked(getCurrentUserFn)
+  const beforeLoad = () =>
+    (Route.options.beforeLoad as unknown as () => Promise<unknown>)()
+  const offline = new TypeError('Failed to fetch')
+
+  beforeEach(() => {
+    fetchUser.mockReset()
+    setKnownUser(null)
+  })
+
+  it('reuses the known user when the call fails', async () => {
+    fetchUser.mockResolvedValueOnce(user).mockRejectedValueOnce(offline)
+    await beforeLoad()
+    await expect(beforeLoad()).resolves.toEqual({ user })
+  })
+
+  it('rethrows when no user is known', async () => {
+    fetchUser.mockRejectedValueOnce(offline)
+    await expect(beforeLoad()).rejects.toBe(offline)
+  })
+
+  it('respects a signed-out answer and forgets the user', async () => {
+    setKnownUser(user)
+    fetchUser.mockResolvedValueOnce(null).mockRejectedValueOnce(offline)
+    await expect(beforeLoad()).resolves.toEqual({ user: null })
+    await expect(beforeLoad()).rejects.toBe(offline)
   })
 })
