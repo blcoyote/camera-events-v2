@@ -46,8 +46,14 @@ export function useSaveMedia() {
     } catch (error) {
       const { name } = error as Error
       // NotAllowedError: the tap's activation expired during the fetch.
-      if (name === 'NotAllowedError') setState({ phase: 'ready', kind, file })
-      else if (name !== 'AbortError') setState({ phase: 'error', kind })
+      const failed: SaveMediaState | null =
+        name === 'NotAllowedError'
+          ? { phase: 'ready', kind, file }
+          : name === 'AbortError'
+            ? null
+            : { phase: 'error', kind }
+      // Only from idle: a late rejection must not overwrite a newer save.
+      if (failed) setState((now) => (now.phase === 'idle' ? failed : now))
     }
   }, [])
 

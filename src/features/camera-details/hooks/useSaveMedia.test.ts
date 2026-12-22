@@ -155,6 +155,28 @@ describe('useSaveMedia', () => {
       expect(result.current.state).toEqual({ phase: 'error', kind: 'clip' })
     })
 
+    it.each(['NotAllowedError', 'DataError'])(
+      'keeps a newer fetch when an older share rejects late (%s)',
+      async (name) => {
+        let reject: (error: Error) => void = () => {}
+        share.mockReturnValueOnce(new Promise((_, r) => (reject = r)))
+        const { result } = setup()
+        act(() => {
+          result.current.save('clip', '/u/clip', 'clip.file')
+        })
+        await vi.waitFor(() => expect(share).toHaveBeenCalled())
+        fetchMock.mockReturnValue(new Promise(() => {}))
+        act(() => {
+          result.current.save('snapshot', '/u/snapshot', 'snapshot.file')
+        })
+        await act(async () => reject(domError(name)))
+        expect(result.current.state).toEqual({
+          phase: 'fetching',
+          kind: 'snapshot',
+        })
+      },
+    )
+
     it('does not open the sheet after unmount', async () => {
       let resolve: (value: unknown) => void = () => {}
       fetchMock.mockReturnValue(new Promise((r) => (resolve = r)))
