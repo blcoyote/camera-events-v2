@@ -5,9 +5,11 @@ import { handleThumbnailRequest } from '#/features/camera-details/server/thumbna
 export const Route = createFileRoute('/api/events/$id/thumbnail')({
   server: {
     handlers: {
-      GET: async ({ params }) => {
+      GET: async ({ params, request }) => {
         const isAuthenticated = await resolveIsAuthenticated()
-        return handleThumbnailRequest(params.id, isAuthenticated)
+        const url = new URL(request.url)
+        const ended = url.searchParams.get('ended') === '1'
+        return handleThumbnailRequest(params.id, isAuthenticated, ended)
       },
     },
   },

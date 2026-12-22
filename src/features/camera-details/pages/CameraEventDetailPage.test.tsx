@@ -412,7 +412,29 @@ describe('CameraEventDetailPage', () => {
         startTime: makeEvent().start_time,
         hasClip: true,
         hasSnapshot: false,
+        ended: true,
       })
+    })
+
+    it('asks for uncached media while the event is ongoing', () => {
+      render(
+        <CameraEventDetailPage
+          result={successResult({
+            has_clip: true,
+            has_snapshot: true,
+            end_time: null,
+          })}
+        />,
+      )
+      expect(mockEventClipPlayer.mock.lastCall?.[0]?.poster).toBe(
+        `/api/events/${makeEvent().id}/snapshot`,
+      )
+      expect(mockEventClipPlayer.mock.lastCall?.[0]).toMatchObject({
+        ended: false,
+      })
+      expect(mockDownloadActions).toHaveBeenCalledWith(
+        expect.objectContaining({ ended: false }),
+      )
     })
 
     it('remounts DownloadActions for another event, dropping a ready file', () => {
@@ -765,7 +787,10 @@ describe('CameraEventDetailPage', () => {
           result={successResult({ has_clip: true, has_snapshot: true })}
         />,
       )
-      expect(lastClipProps()?.poster).toBe(`/api/events/${event.id}/snapshot`)
+      expect(lastClipProps()?.poster).toBe(
+        `/api/events/${event.id}/snapshot?ended=1`,
+      )
+      expect(lastClipProps()).toMatchObject({ ended: true })
       expect(lastClipProps()?.fallback).toBeTruthy()
     })
 

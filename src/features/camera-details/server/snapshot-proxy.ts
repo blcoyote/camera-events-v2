@@ -10,6 +10,7 @@ export async function handleSnapshotRequest(
   isAuthenticated: boolean,
   download = false,
   showBoundingBox = false,
+  ended = false,
 ): Promise<Response> {
   if (!isAuthenticated) {
     return new Response(null, { status: 401 })
@@ -31,7 +32,7 @@ export async function handleSnapshotRequest(
 
   const headers: Record<string, string> = {
     'Content-Type': 'image/jpeg',
-    'Cache-Control': 'public, max-age=3600',
+    'Cache-Control': ended ? 'private, max-age=3600' : 'private, no-cache',
   }
 
   if (download) {

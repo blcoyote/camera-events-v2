@@ -3,24 +3,27 @@ import { getLocale } from '#/paraglide/runtime.js'
 import { translateLabel } from '#/features/shared/utils/labels'
 import { Maximize } from 'lucide-react'
 import { formatCameraName } from '#/features/shared/utils/eventFormatting'
+import { eventMediaUrl } from '#/features/shared/utils/eventMediaUrl'
 
 export function EventSnapshot({
   eventId,
   camera,
   label,
   onZoom,
+  ended = false,
 }: {
   eventId: string
   camera: string
   label: string
   onZoom: () => void
+  ended?: boolean
 }) {
   const args = {
     label: translateLabel(label, getLocale()),
     camera: formatCameraName(camera),
   }
   const altText = m.details_snapshot_alt(args)
-  const src = `/api/events/${eventId}/snapshot`
+  const src = eventMediaUrl(eventId, 'snapshot', ended)
   return (
     <button
       type="button"

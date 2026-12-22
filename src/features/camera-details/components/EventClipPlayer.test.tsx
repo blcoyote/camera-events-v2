@@ -228,3 +228,22 @@ describe('EventClipPlayer', () => {
     }
   })
 })
+
+describe('EventClipPlayer of an ended event', () => {
+  it('keeps the hint when retrying', () => {
+    const { container } = render(
+      <EventClipPlayer
+        eventId="a.1"
+        camera="front_door"
+        label="person"
+        ended
+      />,
+    )
+    const src = () => container.querySelector('video')?.getAttribute('src')
+    expect(src()).toBe('/api/events/a.1/clip?ended=1')
+
+    fireEvent.error(container.querySelector('video')!)
+    fireEvent.click(screen.getByRole('button'))
+    expect(src()).toBe('/api/events/a.1/clip?retry=1&ended=1')
+  })
+})

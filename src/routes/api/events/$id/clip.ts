@@ -14,6 +14,7 @@ export const Route = createFileRoute('/api/events/$id/clip')({
         return handleClipRequest(params.id, isAuthenticated, {
           download,
           rangeHeader,
+          ended: url.searchParams.get('ended') === '1',
         })
       },
     },

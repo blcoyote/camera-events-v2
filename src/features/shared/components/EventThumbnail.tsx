@@ -1,6 +1,13 @@
 import { useState } from 'react'
+import { eventMediaUrl } from '#/features/shared/utils/eventMediaUrl'
 
-export function EventThumbnail({ eventId }: { eventId: string }) {
+export function EventThumbnail({
+  eventId,
+  ended = false,
+}: {
+  eventId: string
+  ended?: boolean
+}) {
   const [failed, setFailed] = useState(false)
 
   if (failed) {
@@ -27,7 +34,7 @@ export function EventThumbnail({ eventId }: { eventId: string }) {
 
   return (
     <img
-      src={`/api/events/${eventId}/thumbnail`}
+      src={eventMediaUrl(eventId, 'thumbnail', ended)}
       alt=""
       loading="lazy"
       onError={() => setFailed(true)}
