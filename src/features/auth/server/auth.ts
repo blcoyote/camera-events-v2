@@ -1,40 +1,21 @@
 import { createServerFn } from '@tanstack/react-start'
-import { computeSessionExpiry } from '#/features/shared/utils/sessionTtl'
 import type { SessionData } from '#/features/shared/server/session'
 
-type SessionLike = {
-  data: Partial<SessionData>
-  update: (data: SessionData) => Promise<unknown>
-}
-
 /**
- * Reads the current session data, slides the TTL by re-issuing the cookie,
- * and returns the user data — or null if unauthenticated.
+ * Returns the signed-in user from the session data, or null. Never re-issues the
+ * cookie: the session expires a fixed time after sign-in.
  * Extracted for testability (accepts any session-shaped object).
- *
- * This is the single place the session TTL slides, so it is also the single
- * place `expiresAt` is stamped. The stamp is always recomputed from `nowMs`
- * (never carried over from the cookie) so it tracks the cookie that is being
- * re-issued right now, and sessions predating the field acquire it here.
  */
-export async function resolveUserFromSession(
-  session: SessionLike,
-  nowMs: number = Date.now(),
-): Promise<SessionData | null> {
+export function resolveUserFromSession(session: {
+  data: Partial<SessionData>
+}): SessionData | null {
   if (!session.data.sub) return null
-  const data: SessionData = {
+  return {
     sub: session.data.sub,
     firstName: session.data.firstName ?? '',
     email: session.data.email ?? '',
     avatarUrl: session.data.avatarUrl ?? '',
-    expiresAt: computeSessionExpiry(nowMs),
   }
-  try {
-    await session.update(data)
-  } catch {
-    // TTL slide is non-fatal — the session data is valid even if re-issuing the cookie fails
-  }
-  return data
 }
 
 export const OAUTH_SCOPES = ['openid', 'profile', 'email']
@@ -138,7 +119,7 @@ export const getCurrentUserFn = createServerFn({ method: 'GET' }).handler(
     )
     try {
       const session = await getAppSession()
-      return await resolveUserFromSession(session)
+      return resolveUserFromSession(session)
     } catch {
       // Corrupted or tampered cookie — treat as unauthenticated
       try {

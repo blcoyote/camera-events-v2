@@ -2,7 +2,7 @@
 
 ## Intent Description
 
-Allow users of this TanStack Start application to log in using their Google account via OAuth 2.0 / OpenID Connect (Google SSO). Authentication state is managed entirely on the backend — the client never holds tokens directly. Session identity is conveyed to the browser via an HTTP-only cookie with a 7-day lifetime. No database or persistent user record is created; session data (Google `sub` ID, first name, email, avatar URL) lives in the server-side session only. The UI displays the user's first name in the header when logged in, along with a logout action. A new protected route (`/dashboard`) serves the same content as the current home page as a placeholder. Unauthenticated users accessing `/dashboard` are redirected to the login flow. All other pages remain public.
+Allow users of this TanStack Start application to log in using their Google account via OAuth 2.0 / OpenID Connect (Google SSO). Authentication state is managed entirely on the backend — the client never holds tokens directly. Session identity is conveyed to the browser via an HTTP-only cookie that expires 30 days after sign-in. No database or persistent user record is created; session data (Google `sub` ID, first name, email, avatar URL) lives in the server-side session only. The UI displays the user's first name in the header when logged in, along with a logout action. A new protected route (`/dashboard`) serves the same content as the current home page as a placeholder. Unauthenticated users accessing `/dashboard` are redirected to the login flow. All other pages remain public.
 
 ## User-Facing Behavior
 
@@ -24,7 +24,7 @@ Feature: Google SSO Login
     Given the user has been redirected to Google's OAuth consent screen
     When the user grants consent with their Google account
     Then the user is redirected back to the application
-    And a session cookie is set as HTTP-only with a 7-day lifetime
+    And a session cookie is set as HTTP-only with a 30-day lifetime
     And the header displays the user's first name
     And the "Sign in with Google" button is replaced with the user's first name and a "Sign out" option
 
@@ -44,7 +44,7 @@ Feature: Google SSO Login
     And no re-authentication is required
 
   Scenario: Session cookie expires
-    Given the user's session cookie is older than 7 days
+    Given the user's session cookie is older than 30 days
     When the user navigates to any page
     Then the user is treated as unauthenticated
     And the header shows the "Sign in with Google" button
@@ -95,7 +95,7 @@ Feature: Google SSO Login
 
 ### Interfaces
 
-- **Session shape:** `{ sub: string; firstName: string; email: string; avatarUrl: string; expiresAt: number }`
+- **Session shape:** `{ sub: string; firstName: string; email: string; avatarUrl: string }`
 - **Cookie:** Single HTTP-only, Secure, SameSite=Lax cookie containing a signed/encrypted session token
 - **Google OAuth:** Standard Authorization Code flow via Google's OAuth 2.0 endpoints; scopes: `openid profile email`
 

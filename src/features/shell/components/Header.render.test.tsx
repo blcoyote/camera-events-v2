@@ -40,9 +40,6 @@ vi.mock('#/features/shared/navigation/useBreadcrumbs', () => ({
 vi.mock('#/features/auth/hooks/useStandaloneAuth', () => ({
   useStandaloneAuth: () => ({ onClick: () => {} }),
 }))
-vi.mock('#/features/auth/hooks/useSessionRefresh', () => ({
-  useSessionRefresh: () => {},
-}))
 vi.mock('./AvatarMenu', () => ({ AvatarMenu: () => null }))
 vi.mock('./ThemeToggle', () => ({ ThemeToggle: () => null }))
 

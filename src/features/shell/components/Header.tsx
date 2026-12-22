@@ -6,7 +6,6 @@ import { ThemeToggle } from './ThemeToggle'
 import { getActiveTab, getTitleBar } from './navigation'
 import { useBreadcrumbs } from '#/features/shared/navigation/useBreadcrumbs'
 import { useStandaloneAuth } from '#/features/auth/hooks/useStandaloneAuth'
-import { useSessionRefresh } from '#/features/auth/hooks/useSessionRefresh'
 import { Button } from '#/features/shared/components/ui/button'
 import { getSignInHref } from '#/features/shared/utils/signInHref'
 import type { SessionData } from '#/features/shared/server/session'
@@ -27,7 +26,6 @@ export function getHeaderAuthState(
   signInHref: string
   signOutAction: string
   navLinks: NavLink[]
-  sessionExpiresAt: number | undefined
 } {
   const navLinks: NavLink[] = user
     ? [
@@ -49,7 +47,6 @@ export function getHeaderAuthState(
     signInHref: getSignInHref(returnTo),
     signOutAction: '/api/auth/logout',
     navLinks,
-    sessionExpiresAt: user?.expiresAt,
   }
 }
 
@@ -62,7 +59,6 @@ export default function Header() {
     pathname === '/' && typeof returnTo === 'string' ? returnTo : undefined,
   )
   const { onClick: onSignIn } = useStandaloneAuth(state.signInHref)
-  useSessionRefresh(!!user, state.sessionExpiresAt)
   const { title, back } = getTitleBar(useBreadcrumbs())
   const active = getActiveTab(pathname, search as Record<string, unknown>)
 

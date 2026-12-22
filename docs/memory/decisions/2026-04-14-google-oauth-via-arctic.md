@@ -32,12 +32,10 @@ the browser holding nothing but an opaque cookie.
     `src/features/auth/server/auth-crypto.ts`) before being set. 5-minute TTL,
     `httpOnly`, `sameSite: lax`. The GCM key is derived from `SESSION_SECRET`
     via HKDF, so no separate secret to manage.
-  - `google-sso` — the actual session, written via TanStack Start's
-    `useSession` (`src/features/shared/server/session.ts`). 7-day TTL,
-    `httpOnly`, `secure` in production, `sameSite: lax`. Every read that
-    resolves a user (`resolveUserFromSession` in `auth.ts`) also calls
-    `session.update()`, sliding the 7-day TTL forward on activity rather than
-    expiring 7 days after the original login.
+  - `google-sso` — the actual session, sealed by app code
+    (`src/features/shared/server/session.ts`, see
+    [[decisions/2026-10-13-app-owned-session-cookie]]). Expires 30 days after
+    sign-in, `httpOnly`, `secure` in production, `sameSite: lax`.
 - **Open-redirect defense:** `returnTo` is validated by `sanitizeReturnTo()`
   (`auth.ts`) — must start with `/`, not `//`, no backslashes, and must parse
   as same-origin against a fixed dummy base. Applied once when accepting the
