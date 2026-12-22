@@ -1,14 +1,35 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, cleanup, screen, fireEvent } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
+import type { SaveMediaState } from '../hooks/useSaveMedia'
+import { mediaFilename } from '../utils/mediaFilename'
 
-const mockDownload = vi.fn()
-vi.mock('../hooks/useBlobDownload', () => ({
-  useBlobDownload: () => ({ download: mockDownload, downloading: false }),
+const mockSave = vi.fn()
+let mockState: SaveMediaState = { phase: 'idle' }
+vi.mock('../hooks/useSaveMedia', () => ({
+  useSaveMedia: () => ({ save: mockSave, state: mockState }),
 }))
 
 const { DownloadActions, getDownloadUrl } = await import('./DownloadActions')
+
+const EVENT = {
+  eventId: 'e1',
+  camera: 'front_door',
+  label: 'person',
+  startTime: 1713095000,
+  hasClip: true,
+  hasSnapshot: true,
+}
+
+const renderActions = (overrides: Partial<typeof EVENT> = {}) =>
+  render(<DownloadActions {...EVENT} {...overrides} />)
+
+const button = (name: string) => screen.getByRole('button', { name })
+
+beforeEach(() => {
+  mockState = { phase: 'idle' }
+})
 
 afterEach(() => {
   cleanup()
@@ -31,29 +52,60 @@ describe('getDownloadUrl', () => {
 
 describe('DownloadActions', () => {
   it('renders nothing without clip or snapshot', () => {
-    const { container } = render(
-      <DownloadActions eventId="e1" hasClip={false} hasSnapshot={false} />,
-    )
+    const { container } = renderActions({ hasClip: false, hasSnapshot: false })
     expect(container).toBeEmptyDOMElement()
   })
 
   it('renders only the clip button when only a clip exists', () => {
-    render(<DownloadActions eventId="e1" hasClip hasSnapshot={false} />)
-    expect(screen.getByRole('button', { name: 'Download clip' })).toBeTruthy()
-    expect(
-      screen.queryByRole('button', { name: 'Download snapshot' }),
-    ).toBeNull()
+    renderActions({ hasSnapshot: false })
+    expect(button('Save clip')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Save snapshot' })).toBeNull()
   })
 
-  it('downloads the right URL for each button', () => {
-    render(<DownloadActions eventId="e1" hasClip hasSnapshot />)
-    fireEvent.click(screen.getByRole('button', { name: 'Download clip' }))
-    expect(mockDownload).toHaveBeenLastCalledWith(
-      '/api/events/e1/clip?download=true',
+  it.each([
+    ['Save clip', 'clip'],
+    ['Save snapshot', 'snapshot'],
+  ] as const)('%s saves the right URL and file name', (name, kind) => {
+    renderActions()
+    fireEvent.click(button(name))
+    expect(mockSave).toHaveBeenCalledWith(
+      kind,
+      `/api/events/e1/${kind}?download=true`,
+      mediaFilename({ ...EVENT, kind }),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Download snapshot' }))
-    expect(mockDownload).toHaveBeenLastCalledWith(
-      '/api/events/e1/snapshot?download=true',
+  })
+
+  it('disables both buttons and labels the busy one while fetching', () => {
+    mockState = { phase: 'fetching', kind: 'clip' }
+    renderActions()
+    expect(button('Fetching…')).toBeDisabled()
+    expect(button('Save snapshot')).toBeDisabled()
+  })
+
+  it('labels the ready button and announces it', () => {
+    mockState = {
+      phase: 'ready',
+      kind: 'snapshot',
+      file: new File(['x'], 'a.jpg'),
+    }
+    renderActions()
+    expect(button('Ready: tap to save')).toBeEnabled()
+    expect(button('Save clip')).toBeEnabled()
+    expect(screen.getByRole('status')).toHaveTextContent('Ready: tap to save')
+  })
+
+  it('keeps an empty status region when not ready', () => {
+    renderActions()
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows an alert and the normal labels on error', () => {
+    mockState = { phase: 'error', kind: 'clip' }
+    renderActions()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "Couldn't save the file. Try again.",
     )
+    expect(button('Save clip')).toBeEnabled()
   })
 })

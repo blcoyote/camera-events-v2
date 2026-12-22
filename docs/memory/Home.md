@@ -55,6 +55,7 @@ this vault is meant to be used.
 - [[decisions/2026-11-11-otlp-push-metrics]] — metrics pushed over OTLP/HTTP JSON to Alloy every 30 s; own MeterProvider, no sdk-node (Bun), environment in `service.instance.id`
 - [[decisions/2026-11-11-json-logs-and-manual-traces]] — JSON logs on stdout with `trace_id`; manual spans (own provider, Bun AsyncLocalStorage) to VictoriaTraces; no user ids in either
 - [[decisions/2026-12-17-chiseled-ubuntu-runtime]] — runtime is `FROM scratch` + chiseled Ubuntu 24.04 + glibc Bun; no shell; session secret file created by the app via `SESSION_SECRET_FILE`
+- [[decisions/2026-12-22-ios-save-via-share-sheet]] — iPhone/iPad save clips and snapshots through `navigator.share`; second tap when the tap expires during the fetch
 
 ## ⚠️ Gotchas
 

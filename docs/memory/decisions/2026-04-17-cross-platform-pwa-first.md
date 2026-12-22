@@ -45,9 +45,10 @@ divergence:
 
 - All cookie-dependent `fetch()` calls (push subscribe/unsubscribe, sign-out
   in `AvatarMenu.tsx`) pass `credentials: 'include'` explicitly.
-- Clip/snapshot downloads (`useBlobDownload.ts`) fetch the file, wrap it in a
-  `Blob`, and trigger a programmatic `<a>` click via `URL.createObjectURL()`
-  instead of relying on `<a download>`, which iOS standalone ignores.
+- Clip/snapshot saving (`useSaveMedia.ts`) fetches the file, wraps it in a
+  `Blob`, and triggers a programmatic `<a>` click via `URL.createObjectURL()`.
+  iPhone and iPad use the share sheet instead, see
+  [[decisions/2026-12-22-ios-save-via-share-sheet]].
 - The event limit setting is persisted in a plain (non-`httpOnly`) cookie
   (`readEventLimitFromCookies`/`useEventLimit.ts`) instead of `localStorage`,
   so the SSR route loader can read the user's real preference on first
@@ -76,7 +77,9 @@ quiet one-line patch.
 - **Feature-detect iOS standalone and branch behavior** (e.g. native
   `<a download>` everywhere except iOS) — rejected for downloads: the
   fetch+Blob approach works identically on every platform, so branching would
-  add complexity for zero benefit.
+  add complexity for zero benefit. **Superseded:** iOS standalone opens the
+  blob in a file preview, so iOS now branches to the share sheet
+  ([[decisions/2026-12-22-ios-save-via-share-sheet]]).
 - **`vite-plugin-pwa`** for the service worker — rejected: incompatible with
   TanStack Start's Vite 6 Environment API at build time.
 

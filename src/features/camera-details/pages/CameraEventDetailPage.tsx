@@ -433,8 +433,13 @@ function EventDetailContent({
           )}
         </dl>
 
+        {/* key: a file fetched for one event must never be saved for another. */}
         <DownloadActions
+          key={event.id}
           eventId={event.id}
+          camera={event.camera}
+          label={event.label}
+          startTime={event.start_time}
           hasClip={event.has_clip}
           hasSnapshot={event.has_snapshot}
         />
