@@ -596,6 +596,28 @@ describe('getFavoritesPageHandler', () => {
     expect(result.map((e) => e.event.id)).toEqual(['old', 'new', 'mid'])
   })
 
+  it('stops starting lookups after 10 s when Frigate hangs', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
+        Array.from({ length: 300 }, (_, i) => ({
+          eventId: `event-${i}`,
+          createdAt: '2026-01-01',
+        })),
+      )
+      mockGetEvent.mockImplementation(async () => {
+        await new Promise((r) => setTimeout(r, 10_000))
+        return { ok: false, error: 'timeout' }
+      })
+      const page = getFavoritesPageHandler()
+      await vi.runAllTimersAsync()
+      expect(await page).toEqual({ entries: [], incomplete: true })
+      expect(mockGetEvent).toHaveBeenCalledTimes(10)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('fetches 300 favorites at most 10 at a time, keeping the order', async () => {
     const ids = Array.from({ length: 300 }, (_, i) => `event-${i}`)
     vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(

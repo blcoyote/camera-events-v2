@@ -160,6 +160,8 @@ export async function getUserFavoritedEventIdsHandler(): Promise<string[]> {
   return store.getUserFavoritedEventIds(userId)
 }
 
+const LOOKUP_BUDGET_MS = 10_000
+
 /** Like Promise.all over items, with at most `limit` calls in flight. */
 async function mapLimited<T, R>(
   items: T[],
@@ -213,7 +215,16 @@ export async function getFavoritesPageHandler(): Promise<FavoritesPageData> {
   const ids = [...byEvent.keys()].sort((a, b) =>
     byEvent.get(b)!.latest.localeCompare(byEvent.get(a)!.latest),
   )
-  const results = await mapLimited(ids, 10, (id) => getEvent(id))
+  // A hanging Frigate costs one timeout per lookup, so stop starting new ones.
+  const deadline = Date.now() + LOOKUP_BUDGET_MS
+  const results = await mapLimited(
+    ids,
+    10,
+    async (id): ReturnType<typeof getEvent> =>
+      Date.now() < deadline
+        ? getEvent(id)
+        : { ok: false, error: 'Lookup budget exceeded' },
+  )
   const entries: FavoriteEntry[] = []
   results.forEach((r, i) => {
     if (!r.ok) return
