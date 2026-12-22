@@ -164,7 +164,10 @@ let _storePromise: Promise<FavoritesStore> | null = null
 
 export function getFavoritesStore(): Promise<FavoritesStore> {
   if (!_storePromise) {
-    _storePromise = createFavoritesStore()
+    _storePromise = createFavoritesStore().catch((err) => {
+      _storePromise = null
+      throw err
+    })
   }
   return _storePromise
 }

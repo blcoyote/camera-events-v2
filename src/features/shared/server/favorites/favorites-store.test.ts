@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import type { FavoritesStore } from './favorites-store'
 import { createFavoritesStore } from './favorites-store'
+import { openSqlite } from '#/features/shared/server/sqlite'
 
 let store: FavoritesStore
 let tmpDir: string
@@ -217,5 +218,47 @@ describe('persistence across close/reopen', () => {
 
     // Re-assign so afterEach close() does not fail on already-closed db
     store = await createFavoritesStore(path.join(tmpDir, 'dummy.db'))
+  })
+})
+
+describe('getFavoritesStore singleton', () => {
+  let singletonTmpDir: string
+  let originalCwd: string
+
+  beforeEach(() => {
+    singletonTmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'favorites-store-singleton-'),
+    )
+    // getFavoritesStore() always resolves the default relative DB path.
+    originalCwd = process.cwd()
+    process.chdir(singletonTmpDir)
+  })
+
+  afterEach(() => {
+    process.chdir(originalCwd)
+    vi.doUnmock('#/features/shared/server/sqlite')
+    vi.resetModules()
+    fs.rmSync(singletonTmpDir, { recursive: true, force: true })
+  })
+
+  it('does not cache a rejection', async () => {
+    const originalOpen = openSqlite
+    let callCount = 0
+
+    vi.doMock('#/features/shared/server/sqlite', () => ({
+      openSqlite: vi.fn(async (...args: Parameters<typeof originalOpen>) => {
+        callCount++
+        if (callCount === 1) throw new Error('Simulated open failure')
+        return originalOpen(...args)
+      }),
+    }))
+
+    vi.resetModules()
+    const { getFavoritesStore } = await import('./favorites-store')
+
+    await expect(getFavoritesStore()).rejects.toThrow('Simulated open failure')
+    const s = await getFavoritesStore()
+    expect(typeof s.addFavorite).toBe('function')
+    s.close()
   })
 })
