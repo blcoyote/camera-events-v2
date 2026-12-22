@@ -34,29 +34,55 @@ function enqueueRetention(
   return run
 }
 
+/** One retain call. Stays pending unless it succeeded or the event is gone. */
+async function attemptRetain(
+  store: FavoritesStore,
+  eventId: string,
+): Promise<void> {
+  try {
+    const r = await retainEvent(eventId)
+    if (r.ok || r.status === 404) store.clearRetainPending(eventId)
+    if (!r.ok)
+      log.warn('favorites', 'Retain failed', {
+        event_id: eventId,
+        status: r.status,
+        reason: r.error,
+      })
+  } catch (e) {
+    log.warn('favorites', 'Retain error', {
+      event_id: eventId,
+      reason: e instanceof Error ? e.message : String(e),
+    })
+  }
+}
+
 /** Retain the event in Frigate when it just gained its first reference. */
 export async function retainIfFirst(
   store: FavoritesStore,
   eventId: string,
 ): Promise<void> {
   if (store.getReferenceCount(eventId) !== 1) return
+  // Persisted before the call, so a crash or an outage cannot lose the retain.
+  store.markRetainPending(eventId)
   return enqueueRetention(eventId, async () => {
     if (store.getReferenceCount(eventId) === 0) return
-    try {
-      const r = await retainEvent(eventId)
-      if (!r.ok)
-        log.warn('favorites', 'Retain failed', {
-          event_id: eventId,
-          status: r.status,
-          reason: r.error,
-        })
-    } catch (e) {
-      log.warn('favorites', 'Retain error', {
-        event_id: eventId,
-        reason: e instanceof Error ? e.message : String(e),
-      })
-    }
+    await attemptRetain(store, eventId)
   })
+}
+
+/** Retry every retain that has not succeeded yet, one event at a time. */
+export async function retryPendingRetains(
+  store: FavoritesStore,
+): Promise<void> {
+  for (const eventId of store.getPendingRetains()) {
+    await enqueueRetention(eventId, async () => {
+      if (store.getReferenceCount(eventId) === 0) {
+        store.clearRetainPending(eventId)
+        return
+      }
+      await attemptRetain(store, eventId)
+    })
+  }
 }
 
 /** Unretain the event in Frigate when it lost its last reference. */
@@ -65,6 +91,7 @@ export async function unretainIfLast(
   eventId: string,
 ): Promise<void> {
   if (store.getReferenceCount(eventId) !== 0) return
+  store.clearRetainPending(eventId)
   return enqueueRetention(eventId, async () => {
     if (store.getReferenceCount(eventId) !== 0) return
     try {

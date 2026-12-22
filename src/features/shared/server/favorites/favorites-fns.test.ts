@@ -43,6 +43,7 @@ const {
   setFavoriteHandler,
   retainIfFirst,
   unretainIfLast,
+  retryPendingRetains,
   getUserFavoritedEventIdsHandler,
   getFavoritesPageHandler,
   getReceivedSharesHandler,
@@ -305,6 +306,87 @@ describe('unretainIfLast', () => {
   it('swallows failures', async () => {
     mockUnretainEvent.mockRejectedValue(new Error('boom'))
     await expect(unretainIfLast(_testStore!, VALID_ID)).resolves.toBeUndefined()
+  })
+})
+
+describe('pending retains', () => {
+  const failed = { ok: false, error: 'HTTP 500', status: 500 }
+
+  async function failFirstRetain() {
+    _testStore!.addFavorite(USER, VALID_ID)
+    mockRetainEvent.mockResolvedValueOnce(failed)
+    await retainIfFirst(_testStore!, VALID_ID)
+  }
+
+  it('is marked before Frigate is called', async () => {
+    let pendingDuringCall: string[] = []
+    mockRetainEvent.mockImplementationOnce(async () => {
+      pendingDuringCall = _testStore!.getPendingRetains()
+      return { ok: true, data: undefined }
+    })
+    _testStore!.addFavorite(USER, VALID_ID)
+    await retainIfFirst(_testStore!, VALID_ID)
+    expect(pendingDuringCall).toEqual([VALID_ID])
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('stays pending after an error response', async () => {
+    await failFirstRetain()
+    expect(_testStore!.getPendingRetains()).toEqual([VALID_ID])
+  })
+
+  it('stays pending after a thrown error', async () => {
+    _testStore!.addFavorite(USER, VALID_ID)
+    mockRetainEvent.mockRejectedValueOnce(new Error('timeout'))
+    await retainIfFirst(_testStore!, VALID_ID)
+    expect(_testStore!.getPendingRetains()).toEqual([VALID_ID])
+  })
+
+  it('is dropped on 404', async () => {
+    _testStore!.addFavorite(USER, VALID_ID)
+    mockRetainEvent.mockResolvedValueOnce({ ...failed, status: 404 })
+    await retainIfFirst(_testStore!, VALID_ID)
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('is dropped when the event loses its last reference', async () => {
+    await failFirstRetain()
+    _testStore!.removeFavorite(USER, VALID_ID)
+    await unretainIfLast(_testStore!, VALID_ID)
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('is retried and cleared on success', async () => {
+    await failFirstRetain()
+    await retryPendingRetains(_testStore!)
+    expect(mockRetainEvent).toHaveBeenCalledTimes(2)
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('is cleared without a call when nothing references the event', async () => {
+    _testStore!.markRetainPending(VALID_ID)
+    await retryPendingRetains(_testStore!)
+    expect(mockRetainEvent).not.toHaveBeenCalled()
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('retries only after an in-flight unretain settles', async () => {
+    let release!: () => void
+    mockUnretainEvent.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = () => resolve({ ok: true, data: undefined })
+      }),
+    )
+    const removal = unretainIfLast(_testStore!, VALID_ID)
+    await vi.waitFor(() => expect(mockUnretainEvent).toHaveBeenCalled())
+    _testStore!.addFavorite(USER, VALID_ID)
+    _testStore!.markRetainPending(VALID_ID)
+    const retry = retryPendingRetains(_testStore!)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(mockRetainEvent).not.toHaveBeenCalled()
+    release()
+    await Promise.all([removal, retry])
+    expect(mockRetainEvent).toHaveBeenCalledWith(VALID_ID)
   })
 })
 

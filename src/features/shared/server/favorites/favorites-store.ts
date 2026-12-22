@@ -20,6 +20,9 @@ export interface FavoritesStore {
   getFavoritesWithTime: (
     userId: string,
   ) => Array<{ eventId: string; createdAt: string }>
+  markRetainPending: (eventId: string) => void
+  clearRetainPending: (eventId: string) => void
+  getPendingRetains: () => string[]
   /** Inspection helper for tests: list table names. */
   tableNames: () => string[]
   /** Inspection helper for tests: count rows matching SQL + params. */
@@ -55,6 +58,7 @@ export async function createFavoritesStore(
       UNIQUE(event_id, sender_id, recipient_id)
     );
     CREATE INDEX IF NOT EXISTS idx_event_shares_recipient ON event_shares(recipient_id);
+    CREATE TABLE IF NOT EXISTS pending_retains (event_id TEXT PRIMARY KEY);
   `)
 
   const stmts = {
@@ -87,6 +91,11 @@ export async function createFavoritesStore(
     favsWithTime: db.prepare(
       'SELECT event_id, created_at FROM event_favorites WHERE user_id = ?',
     ),
+    markPending: db.prepare(
+      'INSERT OR IGNORE INTO pending_retains (event_id) VALUES (?)',
+    ),
+    clearPending: db.prepare('DELETE FROM pending_retains WHERE event_id = ?'),
+    pending: db.prepare('SELECT event_id FROM pending_retains'),
   }
 
   return {
@@ -139,6 +148,19 @@ export async function createFavoritesStore(
         created_at: string
       }>
       return rows.map((r) => ({ eventId: r.event_id, createdAt: r.created_at }))
+    },
+
+    markRetainPending(eventId) {
+      stmts.markPending.run(eventId)
+    },
+
+    clearRetainPending(eventId) {
+      stmts.clearPending.run(eventId)
+    },
+
+    getPendingRetains() {
+      const rows = stmts.pending.all() as { event_id: string }[]
+      return rows.map((r) => r.event_id)
     },
 
     tableNames() {

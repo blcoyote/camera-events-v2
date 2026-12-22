@@ -29,6 +29,26 @@ describe('favorites-store table initialization', () => {
   })
 })
 
+describe('pending retains', () => {
+  it('lists a marked event once, until it is cleared', () => {
+    store.markRetainPending('e1')
+    store.markRetainPending('e1')
+    expect(store.getPendingRetains()).toEqual(['e1'])
+    store.clearRetainPending('e1')
+    expect(store.getPendingRetains()).toEqual([])
+  })
+
+  it('survives closing and re-opening the database', async () => {
+    const dbPath = path.join(tmpDir, 'pending.db')
+    const first = await createFavoritesStore(dbPath)
+    first.markRetainPending('e1')
+    first.close()
+    const second = await createFavoritesStore(dbPath)
+    expect(second.getPendingRetains()).toEqual(['e1'])
+    second.close()
+  })
+})
+
 describe('addFavorite', () => {
   it('inserts a row for (userId, eventId)', () => {
     store.addFavorite('user1', 'event-abc')

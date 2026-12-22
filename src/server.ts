@@ -9,6 +9,7 @@ import {
   withRequestMetrics,
 } from '#/features/shared/server/metrics'
 import { renewPreferenceCookies } from '#/features/shared/server/preference-cookies'
+import { startRetentionRetry } from '#/features/shared/server/favorites/retention-retry'
 import { startTracing, withRequestSpan } from '#/features/shared/server/tracing'
 import { paraglideMiddleware } from '#/paraglide/server.js'
 
@@ -18,6 +19,7 @@ startTracing() // likewise a no-op unless the endpoint is set
 
 // Start MQTT subscriber on server init (runs once at startup)
 startMqttSubscriber()
+startRetentionRetry()
 
 const handler = createStartHandler(defaultStreamHandler)
 
