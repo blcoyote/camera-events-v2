@@ -4,7 +4,7 @@ const mockGetUserFavoritedEventsFn = vi.fn()
 
 vi.mock('#/features/shared/server/favorites/favorites-fns', () => ({
   getFavoritesPageFn: mockGetUserFavoritedEventsFn,
-  toggleFavoriteFn: vi.fn(),
+  setFavoriteFn: vi.fn(),
 }))
 
 vi.mock('@tanstack/react-router', () => ({

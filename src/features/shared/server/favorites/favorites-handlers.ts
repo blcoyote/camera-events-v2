@@ -93,28 +93,34 @@ function senderName(
 }
 
 /**
- * Pure handler for toggling a favorite. Exported for unit testing.
+ * Pure handler for setting a favorite to a wanted value (safe to repeat, so a
+ * stale client cannot flip it the wrong way). Exported for unit testing.
  * Calls requireSession() as its first operation — userId never comes from input.
  */
-export async function toggleFavoriteHandler({
+export async function setFavoriteHandler({
   eventId,
+  favorited,
 }: {
   eventId: string
+  favorited: boolean
 }): Promise<{ favorited: boolean }> {
   const userId = await requireSession()
   if (!isValidEventId(eventId)) {
     throw new Error('Invalid event ID')
   }
+  if (typeof favorited !== 'boolean') {
+    throw new Error('Invalid favorited value')
+  }
   const store = await getFavoritesStore()
-  const currentlyFavorited = store.isFavorited(userId, eventId)
-  if (currentlyFavorited) {
-    store.removeFavorite(userId, eventId)
-    await unretainIfLast(store, eventId)
-  } else {
+  if (store.isFavorited(userId, eventId) === favorited) return { favorited }
+  if (favorited) {
     store.addFavorite(userId, eventId)
     await retainIfFirst(store, eventId)
+  } else {
+    store.removeFavorite(userId, eventId)
+    await unretainIfLast(store, eventId)
   }
-  return { favorited: !currentlyFavorited }
+  return { favorited }
 }
 
 /**

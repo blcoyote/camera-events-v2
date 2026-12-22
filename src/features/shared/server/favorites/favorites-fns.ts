@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 
-export const toggleFavoriteFn = createServerFn({ method: 'POST' })
-  .validator((data: { eventId: string }) => data)
+export const setFavoriteFn = createServerFn({ method: 'POST' })
+  .validator((data: { eventId: string; favorited: boolean }) => data)
   .handler(async ({ data }) => {
-    const { toggleFavoriteHandler } = await import('./favorites-handlers')
-    return toggleFavoriteHandler(data)
+    const { setFavoriteHandler } = await import('./favorites-handlers')
+    return setFavoriteHandler(data)
   })
 
 export const getUserFavoritedEventIdsFn = createServerFn({

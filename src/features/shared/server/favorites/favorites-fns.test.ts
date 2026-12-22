@@ -40,7 +40,7 @@ vi.mock('#/features/shared/server/frigate/client', () => ({
 
 // Import handlers AFTER mocks are set up
 const {
-  toggleFavoriteHandler,
+  setFavoriteHandler,
   retainIfFirst,
   unretainIfLast,
   getUserFavoritedEventIdsHandler,
@@ -71,21 +71,21 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-// ─── toggleFavoriteHandler ────────────────────────────────────────────────────
+// ─── setFavoriteHandler ────────────────────────────────────────────────────
 
-describe('toggleFavoriteHandler', () => {
+describe('setFavoriteHandler', () => {
   describe('auth guard', () => {
     it('throws Unauthorized when session is missing', async () => {
       mockRequireSession.mockRejectedValue(new Error('Unauthorized'))
       await expect(
-        toggleFavoriteHandler({ eventId: VALID_ID }),
+        setFavoriteHandler({ eventId: VALID_ID, favorited: true }),
       ).rejects.toThrow('Unauthorized')
     })
 
     it('writes no DB row when unauthorized', async () => {
       mockRequireSession.mockRejectedValue(new Error('Unauthorized'))
       await expect(
-        toggleFavoriteHandler({ eventId: VALID_ID }),
+        setFavoriteHandler({ eventId: VALID_ID, favorited: true }),
       ).rejects.toThrow()
       expect(_testStore!.countRows('SELECT id FROM event_favorites')).toBe(0)
     })
@@ -94,41 +94,80 @@ describe('toggleFavoriteHandler', () => {
   describe('input validation', () => {
     it('throws for path-traversal event ID', async () => {
       await expect(
-        toggleFavoriteHandler({ eventId: '../etc/passwd' }),
+        setFavoriteHandler({ eventId: '../etc/passwd', favorited: true }),
       ).rejects.toThrow('Invalid event ID')
     })
 
     it('writes no DB row for invalid event ID', async () => {
       await expect(
-        toggleFavoriteHandler({ eventId: '../etc/passwd' }),
+        setFavoriteHandler({ eventId: '../etc/passwd', favorited: true }),
       ).rejects.toThrow()
       expect(_testStore!.countRows('SELECT id FROM event_favorites')).toBe(0)
     })
 
+    it('rejects a non-boolean favorited', async () => {
+      await expect(
+        setFavoriteHandler({
+          eventId: VALID_ID,
+          favorited: 'false' as unknown as boolean,
+        }),
+      ).rejects.toThrow('Invalid favorited value')
+      expect(_testStore!.countRows('SELECT id FROM event_favorites')).toBe(0)
+    })
+
     it('throws for empty event ID', async () => {
-      await expect(toggleFavoriteHandler({ eventId: '' })).rejects.toThrow(
-        'Invalid event ID',
-      )
+      await expect(
+        setFavoriteHandler({ eventId: '', favorited: true }),
+      ).rejects.toThrow('Invalid event ID')
     })
   })
 
-  describe('toggle logic', () => {
+  describe('requested state already stored', () => {
+    it('keeps the favorite and never touches Frigate when set to true twice', async () => {
+      await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: true,
+      })
+      expect(result).toEqual({ favorited: true })
+      expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(true)
+      expect(mockRetainEvent).toHaveBeenCalledOnce()
+      expect(mockUnretainEvent).not.toHaveBeenCalled()
+    })
+
+    it('does not unretain when removing a favorite that does not exist', async () => {
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: false,
+      })
+      expect(result).toEqual({ favorited: false })
+      expect(mockUnretainEvent).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('set logic', () => {
     it('first call returns { favorited: true } and persists row', async () => {
-      const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: true,
+      })
       expect(result).toEqual({ favorited: true })
       expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(true)
     })
 
     it('second call returns { favorited: false } and removes row', async () => {
-      await toggleFavoriteHandler({ eventId: VALID_ID })
-      const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+      await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: false,
+      })
       expect(result).toEqual({ favorited: false })
       expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(false)
     })
 
     it('userId comes from requireSession, not from input', async () => {
       mockRequireSession.mockResolvedValue('server-determined-user')
-      await toggleFavoriteHandler({ eventId: VALID_ID })
+      await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
       expect(_testStore!.isFavorited('server-determined-user', VALID_ID)).toBe(
         true,
       )
@@ -137,12 +176,15 @@ describe('toggleFavoriteHandler', () => {
   })
 
   describe('cross-user isolation', () => {
-    it('toggling for userA does not affect userB', async () => {
+    it('setting for userA does not affect userB', async () => {
       mockRequireSession.mockResolvedValue('userA')
-      await toggleFavoriteHandler({ eventId: VALID_ID })
+      await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
 
       mockRequireSession.mockResolvedValue('userB')
-      const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: true,
+      })
       expect(result).toEqual({ favorited: true })
       expect(_testStore!.isFavorited('userA', VALID_ID)).toBe(true)
       expect(_testStore!.isFavorited('userB', VALID_ID)).toBe(true)
@@ -150,72 +192,78 @@ describe('toggleFavoriteHandler', () => {
   })
 })
 
-// ─── toggleFavoriteHandler — Frigate retention side effects ──────────────────
+// ─── setFavoriteHandler — Frigate retention side effects ──────────────────
 
-describe('toggleFavoriteHandler — retention', () => {
+describe('setFavoriteHandler — retention', () => {
   it('calls retainEvent when this is the first favorite (count becomes 1)', async () => {
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     expect(mockRetainEvent).toHaveBeenCalledOnce()
     expect(mockRetainEvent).toHaveBeenCalledWith(VALID_ID)
   })
 
   it('does NOT call retainEvent when a second user favorites the same event', async () => {
     mockRequireSession.mockResolvedValue('userA')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     mockRetainEvent.mockClear()
 
     mockRequireSession.mockResolvedValue('userB')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     expect(mockRetainEvent).not.toHaveBeenCalled()
   })
 
   it('calls unretainEvent when the last favorite is removed (count becomes 0)', async () => {
-    await toggleFavoriteHandler({ eventId: VALID_ID })
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: false })
     expect(mockUnretainEvent).toHaveBeenCalledOnce()
     expect(mockUnretainEvent).toHaveBeenCalledWith(VALID_ID)
   })
 
   it('does NOT call unretainEvent when a non-last user unfavorites', async () => {
     mockRequireSession.mockResolvedValue('userA')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     mockRequireSession.mockResolvedValue('userB')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
 
     mockUnretainEvent.mockClear()
 
     mockRequireSession.mockResolvedValue('userA')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: false })
     expect(mockUnretainEvent).not.toHaveBeenCalled()
   })
 
   it('retainEvent throws — handler still returns { favorited: true } without rethrowing', async () => {
     mockRetainEvent.mockRejectedValue(new Error('Frigate unavailable'))
-    const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+    const result = await setFavoriteHandler({
+      eventId: VALID_ID,
+      favorited: true,
+    })
     expect(result).toEqual({ favorited: true })
     expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(true)
   })
 
   it('unretainEvent returns { ok: false } — handler still returns { favorited: false }', async () => {
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     mockUnretainEvent.mockResolvedValue({ ok: false, error: 'HTTP 500' })
-    const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+    const result = await setFavoriteHandler({
+      eventId: VALID_ID,
+      favorited: false,
+    })
     expect(result).toEqual({ favorited: false })
     expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(false)
   })
 })
 
-describe('toggleFavoriteHandler — retention with shares', () => {
+describe('setFavoriteHandler — retention with shares', () => {
   it('does NOT call retainEvent when the event already has a share', async () => {
     _testStore!.addShare(VALID_ID, 'sender', 'someone')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     expect(mockRetainEvent).not.toHaveBeenCalled()
   })
 
   it('does NOT call unretainEvent when unfavoriting while a share remains', async () => {
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     _testStore!.addShare(VALID_ID, 'sender', 'someone')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: false })
     expect(mockUnretainEvent).not.toHaveBeenCalled()
   })
 })
