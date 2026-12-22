@@ -236,4 +236,14 @@ describe('handleClipRequest', () => {
     expect(response.headers.get('Content-Length')).toBe('8192')
     expect(response.headers.get('Accept-Ranges')).toBe('bytes')
   })
+
+  it('cancels the upstream stream when the client cancels the response body', async () => {
+    const cancel = vi.fn()
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(new ReadableStream({ cancel })))
+    const response = await handleClipRequest('front_door.123', true)
+    await response.body?.cancel()
+    expect(cancel).toHaveBeenCalled()
+  })
 })

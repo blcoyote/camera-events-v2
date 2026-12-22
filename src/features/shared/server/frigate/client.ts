@@ -251,6 +251,13 @@ export async function getEventClipStream(
   const path = `/api/events/${eventId}/clip.mp4`
   // The span ends when headers arrive; the body stream is not awaited.
   return frigateSpan('GET', path, async (span) => {
+    // The timeout covers the wait for headers only: a signal left armed would
+    // also abort a long body while it is being piped to the browser.
+    const abort = new AbortController()
+    const timer = setTimeout(
+      () => abort.abort(new DOMException('Timed out', 'TimeoutError')),
+      timeoutMs,
+    )
     try {
       const url = buildUrl(path)
       const headers = new Headers()
@@ -259,7 +266,7 @@ export async function getEventClipStream(
       }
       const response = await fetch(url, {
         headers,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: abort.signal,
       })
       span?.setAttribute('http.response.status_code', response.status)
       if (!response.ok) spanError(span, `HTTP ${response.status}`)
@@ -278,6 +285,8 @@ export async function getEventClipStream(
       const message = err instanceof Error ? err.message : String(err)
       spanError(span, message)
       return { ok: false, error: message }
+    } finally {
+      clearTimeout(timer)
     }
   })
 }

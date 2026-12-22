@@ -924,3 +924,58 @@ describe('getEventUncached', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('getEventClipStream timeout', () => {
+  const originalEnv = process.env.FRIGATE_URL
+  const originalFetch = globalThis.fetch
+
+  beforeEach(() => {
+    process.env.FRIGATE_URL = FRIGATE_URL
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    if (originalEnv === undefined) delete process.env.FRIGATE_URL
+    else process.env.FRIGATE_URL = originalEnv
+  })
+
+  it('delivers a body that takes longer than the timeout in full', async () => {
+    // Like real fetch: the signal also aborts the body while it streams.
+    globalThis.fetch = vi.fn((_url, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const timer = setTimeout(() => {
+            controller.enqueue(new Uint8Array([1, 2, 3]))
+            controller.close()
+          }, 60)
+          init?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer)
+            controller.error(init.signal?.reason)
+          })
+        },
+      })
+      return Promise.resolve(new Response(body))
+    })
+    const { getEventClipStream } = await import('./client')
+    const result = await getEventClipStream('abc123', undefined, 20)
+
+    if (!result.ok) throw new Error(result.error)
+    const bytes = await new Response(result.data.body).arrayBuffer()
+    expect(new Uint8Array(bytes)).toEqual(new Uint8Array([1, 2, 3]))
+  })
+
+  it('returns ok:false when no headers arrive within the timeout', async () => {
+    globalThis.fetch = vi.fn(
+      (_url, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason),
+          )
+        }),
+    )
+    const { getEventClipStream } = await import('./client')
+    const result = await getEventClipStream('abc123', undefined, 20)
+
+    expect(result.ok).toBe(false)
+  })
+})
