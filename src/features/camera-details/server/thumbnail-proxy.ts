@@ -8,6 +8,7 @@ import { getEventThumbnail } from '#/features/shared/server/frigate/client'
 export async function handleThumbnailRequest(
   eventId: string,
   isAuthenticated: boolean,
+  ended = false,
 ): Promise<Response> {
   if (!isAuthenticated) {
     return new Response(null, { status: 401 })
@@ -26,7 +27,7 @@ export async function handleThumbnailRequest(
     status: 200,
     headers: {
       'Content-Type': 'image/jpeg',
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': ended ? 'private, max-age=3600' : 'private, no-cache',
     },
   })
 }

@@ -4,12 +4,14 @@ import { renderHook, act } from '@testing-library/react'
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 
-const mockToggleFavoriteFn =
+const mockSetFavoriteFn =
   vi.fn<
-    (opts: { data: { eventId: string } }) => Promise<{ favorited: boolean }>
+    (opts: {
+      data: { eventId: string; favorited: boolean }
+    }) => Promise<{ favorited: boolean }>
   >()
 vi.mock('#/features/shared/server/favorites/favorites-fns', () => ({
-  toggleFavoriteFn: mockToggleFavoriteFn,
+  setFavoriteFn: mockSetFavoriteFn,
 }))
 
 const mockInvalidate = vi.fn()
@@ -43,9 +45,20 @@ describe('useFavoriteToggle', () => {
     })
   })
 
+  describe('prop changes', () => {
+    it('follows a new initialFavorited value', () => {
+      const { result, rerender } = renderHook(
+        ({ initial }) => useFavoriteToggle(EVENT_ID, initial),
+        { initialProps: { initial: false } },
+      )
+      rerender({ initial: true })
+      expect(result.current.favorited).toBe(true)
+    })
+  })
+
   describe('successful toggle', () => {
     it('sets pending=true, then resolves with the server response', async () => {
-      mockToggleFavoriteFn.mockResolvedValue({ favorited: true })
+      mockSetFavoriteFn.mockResolvedValue({ favorited: true })
 
       const { result } = renderHook(() => useFavoriteToggle(EVENT_ID, false))
 
@@ -67,7 +80,7 @@ describe('useFavoriteToggle', () => {
     })
 
     it('calls router.invalidate() exactly once on success', async () => {
-      mockToggleFavoriteFn.mockResolvedValue({ favorited: true })
+      mockSetFavoriteFn.mockResolvedValue({ favorited: true })
 
       const { result } = renderHook(() => useFavoriteToggle(EVENT_ID, false))
       await act(async () => {
@@ -77,23 +90,23 @@ describe('useFavoriteToggle', () => {
       expect(mockInvalidate).toHaveBeenCalledOnce()
     })
 
-    it('calls toggleFavoriteFn with the correct eventId', async () => {
-      mockToggleFavoriteFn.mockResolvedValue({ favorited: true })
+    it('calls setFavoriteFn with the correct eventId', async () => {
+      mockSetFavoriteFn.mockResolvedValue({ favorited: true })
 
       const { result } = renderHook(() => useFavoriteToggle(EVENT_ID, false))
       await act(async () => {
         await result.current.toggle()
       })
 
-      expect(mockToggleFavoriteFn).toHaveBeenCalledWith({
-        data: { eventId: EVENT_ID },
+      expect(mockSetFavoriteFn).toHaveBeenCalledWith({
+        data: { eventId: EVENT_ID, favorited: true },
       })
     })
   })
 
   describe('error path', () => {
     it('reverts favorited to pre-click value on error', async () => {
-      mockToggleFavoriteFn.mockRejectedValue(new Error('Server error'))
+      mockSetFavoriteFn.mockRejectedValue(new Error('Server error'))
 
       const { result } = renderHook(() => useFavoriteToggle(EVENT_ID, true))
       await act(async () => {
@@ -104,7 +117,7 @@ describe('useFavoriteToggle', () => {
     })
 
     it('sets a non-null error string on failure', async () => {
-      mockToggleFavoriteFn.mockRejectedValue(new Error('Server error'))
+      mockSetFavoriteFn.mockRejectedValue(new Error('Server error'))
 
       const { result } = renderHook(() => useFavoriteToggle(EVENT_ID, false))
       await act(async () => {
@@ -116,7 +129,7 @@ describe('useFavoriteToggle', () => {
     })
 
     it('sets pending=false after error', async () => {
-      mockToggleFavoriteFn.mockRejectedValue(new Error('Server error'))
+      mockSetFavoriteFn.mockRejectedValue(new Error('Server error'))
 
       const { result } = renderHook(() => useFavoriteToggle(EVENT_ID, false))
       await act(async () => {
@@ -127,7 +140,7 @@ describe('useFavoriteToggle', () => {
     })
 
     it('does NOT call router.invalidate() on error', async () => {
-      mockToggleFavoriteFn.mockRejectedValue(new Error('Server error'))
+      mockSetFavoriteFn.mockRejectedValue(new Error('Server error'))
 
       const { result } = renderHook(() => useFavoriteToggle(EVENT_ID, false))
       await act(async () => {
@@ -138,10 +151,27 @@ describe('useFavoriteToggle', () => {
     })
   })
 
+  describe('repeated failure', () => {
+    it('clears the previous error when a new attempt starts', async () => {
+      mockSetFavoriteFn.mockRejectedValueOnce(new Error('Server error'))
+      const { result } = renderHook(() => useFavoriteToggle(EVENT_ID, false))
+      await act(async () => {
+        await result.current.toggle()
+      })
+
+      mockSetFavoriteFn.mockReturnValue(new Promise(() => {}))
+      act(() => {
+        result.current.toggle()
+      })
+
+      expect(result.current.error).toBeNull()
+    })
+  })
+
   describe('debounce guard', () => {
     it('ignores a second toggle() call while pending', async () => {
       let resolve!: (v: { favorited: boolean }) => void
-      mockToggleFavoriteFn.mockReturnValue(
+      mockSetFavoriteFn.mockReturnValue(
         new Promise<{ favorited: boolean }>((r) => {
           resolve = r
         }),
@@ -165,7 +195,7 @@ describe('useFavoriteToggle', () => {
       })
 
       // Should only have been called once
-      expect(mockToggleFavoriteFn).toHaveBeenCalledOnce()
+      expect(mockSetFavoriteFn).toHaveBeenCalledOnce()
     })
   })
 })

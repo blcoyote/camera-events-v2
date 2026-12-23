@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { clearCacheFn } from '#/features/shared/server/frigate/cache-actions'
 import { loadEventsFn } from '#/features/camera-events/server/load-events'
@@ -5,7 +6,7 @@ import { CameraEventsListPage } from '#/features/camera-events/pages/CameraEvent
 import { CameraEventsLoading } from '#/features/camera-events/components/CameraEventsLoading'
 import { usePullToRefresh } from '#/features/shared/hooks/usePullToRefresh'
 import { useRefetchOnFocus } from '#/features/shared/hooks/useRefetchOnFocus'
-import { useRefetchOnMount } from '#/features/shared/hooks/useRefetchOnMount'
+import { repairEventLimitCookie } from '#/features/shared/hooks/useEventLimit'
 import { PullToRefreshIndicator } from '#/features/shared/components/PullToRefreshIndicator'
 import { getUserFavoritedEventIdsFn } from '#/features/shared/server/favorites/favorites-fns'
 
@@ -46,7 +47,8 @@ function CameraEventsRoute() {
   const favoritedIds = new Set<string>(favoritedEventIds)
 
   const onRefresh = async () => {
-    clearCacheFn().catch(() => {})
+    repairEventLimitCookie()
+    await clearCacheFn().catch(() => {})
     await router.invalidate()
   }
 
@@ -55,8 +57,12 @@ function CameraEventsRoute() {
     onRefresh,
   })
 
-  useRefetchOnMount({ onRefresh })
   useRefetchOnFocus({ onRefresh })
+
+  // The loader ran without the lapsed cookie, so load again with the real limit.
+  useEffect(() => {
+    if (repairEventLimitCookie()) void router.invalidate()
+  }, [router])
 
   return (
     <>

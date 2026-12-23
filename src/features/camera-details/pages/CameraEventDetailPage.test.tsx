@@ -412,28 +412,64 @@ describe('CameraEventDetailPage', () => {
         startTime: makeEvent().start_time,
         hasClip: true,
         hasSnapshot: false,
+        ended: true,
       })
     })
 
-    it('remounts DownloadActions for another event, dropping a ready file', () => {
-      mockDownloadActions.mockImplementation(((props: { eventId: string }) => {
-        const [mountedFor] = React.useState(props.eventId)
-        return React.createElement(
-          'span',
-          { 'data-testid': 'mounted-for' },
-          mountedFor,
-        )
-      }) as unknown as () => null)
-      try {
-        const { rerender } = render(
-          <CameraEventDetailPage result={successResult({ id: 'a' })} />,
-        )
-        rerender(<CameraEventDetailPage result={successResult({ id: 'b' })} />)
-        expect(screen.getByTestId('mounted-for')).toHaveTextContent('b')
-      } finally {
-        mockDownloadActions.mockImplementation(() => null)
-      }
+    it('asks for uncached media while the event is ongoing', () => {
+      render(
+        <CameraEventDetailPage
+          result={successResult({
+            has_clip: true,
+            has_snapshot: true,
+            end_time: null,
+          })}
+        />,
+      )
+      expect(mockEventClipPlayer.mock.lastCall?.[0]?.poster).toBe(
+        `/api/events/${makeEvent().id}/snapshot`,
+      )
+      expect(mockEventClipPlayer.mock.lastCall?.[0]).toMatchObject({
+        ended: false,
+      })
+      expect(mockDownloadActions).toHaveBeenCalledWith(
+        expect.objectContaining({ ended: false }),
+      )
     })
+
+    it.each([
+      ['another event', { id: 'a' }, { id: 'b' }, 'b true'],
+      [
+        'an event that just ended',
+        { id: 'a', end_time: null },
+        { id: 'a' },
+        'a true',
+      ],
+    ])(
+      'remounts DownloadActions for %s, dropping a ready file',
+      (_name, first, next, expected) => {
+        mockDownloadActions.mockImplementation(((props: {
+          eventId: string
+          ended: boolean
+        }) => {
+          const [mountedFor] = React.useState(`${props.eventId} ${props.ended}`)
+          return React.createElement(
+            'span',
+            { 'data-testid': 'mounted-for' },
+            mountedFor,
+          )
+        }) as unknown as () => null)
+        try {
+          const { rerender } = render(
+            <CameraEventDetailPage result={successResult(first)} />,
+          )
+          rerender(<CameraEventDetailPage result={successResult(next)} />)
+          expect(screen.getByTestId('mounted-for')).toHaveTextContent(expected)
+        } finally {
+          mockDownloadActions.mockImplementation(() => null)
+        }
+      },
+    )
 
     it('renders labelled Favorite and Share buttons after the media', () => {
       render(
@@ -743,6 +779,20 @@ describe('CameraEventDetailPage', () => {
   })
 
   describe('clip as hero', () => {
+    it('keeps the player mounted when the event ends, so playback goes on', () => {
+      const { container, rerender } = render(
+        <CameraEventDetailPage
+          result={successResult({ has_clip: true, end_time: null })}
+        />,
+      )
+      const ongoing = container.querySelector('video')
+      expect(ongoing).not.toBeNull()
+      rerender(
+        <CameraEventDetailPage result={successResult({ has_clip: true })} />,
+      )
+      expect(container.querySelector('video')).toBe(ongoing)
+    })
+
     const lastClipProps = () => mockEventClipPlayer.mock.calls.at(-1)?.[0]
 
     it('renders the clip player with no <details> accordion', () => {
@@ -765,7 +815,10 @@ describe('CameraEventDetailPage', () => {
           result={successResult({ has_clip: true, has_snapshot: true })}
         />,
       )
-      expect(lastClipProps()?.poster).toBe(`/api/events/${event.id}/snapshot`)
+      expect(lastClipProps()?.poster).toBe(
+        `/api/events/${event.id}/snapshot?ended=1`,
+      )
+      expect(lastClipProps()).toMatchObject({ ended: true })
       expect(lastClipProps()?.fallback).toBeTruthy()
     })
 
@@ -928,6 +981,7 @@ describe('CameraEventDetailPage in Danish', () => {
       expect(formatDuration(100, 130)).toBe('30 s')
       expect(formatDuration(100, 280)).toBe('3 min')
       expect(formatDuration(100, 235)).toBe('2 min 15 s')
+      expect(formatDuration(100, null)).toBe('I gang')
     } finally {
       restore()
     }

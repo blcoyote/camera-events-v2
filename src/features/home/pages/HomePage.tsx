@@ -1,6 +1,7 @@
 import { m } from '#/paraglide/messages.js'
 import AlertBanner from '#/features/shared/components/AlertBanner'
 import { useStandaloneAuth } from '#/features/auth/hooks/useStandaloneAuth'
+import { getSignInHref } from '#/features/shared/utils/signInHref'
 import { Button } from '#/features/shared/components/ui/button'
 
 export function HomePage({
@@ -12,9 +13,7 @@ export function HomePage({
   status?: string
   returnTo?: string
 }) {
-  const signInHref = returnTo
-    ? `/api/auth/google?returnTo=${encodeURIComponent(returnTo)}`
-    : '/api/auth/google'
+  const signInHref = getSignInHref(returnTo)
   const { onClick: onSignIn } = useStandaloneAuth(signInHref)
 
   return (

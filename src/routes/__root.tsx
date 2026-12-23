@@ -11,6 +11,11 @@ import Header from '#/features/shell/components/Header'
 import { TabBar } from '#/features/shell/components/TabBar'
 import { ServiceWorkerRegistration } from '#/features/shell/components/ServiceWorkerRegistration'
 import { getCurrentUserFn } from '#/features/auth/server/auth'
+import {
+  getKnownUser,
+  setKnownUser,
+  useSeedKnownUser,
+} from '#/features/auth/utils/knownUser'
 import type { SessionData } from '#/features/shared/server/session'
 import { NotFound } from './-not-found'
 import {
@@ -28,8 +33,16 @@ interface RouterContext {
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   beforeLoad: async () => {
-    const user = await getCurrentUserFn()
-    return { user }
+    try {
+      const user = await getCurrentUserFn()
+      setKnownUser(user)
+      return { user }
+    } catch (error) {
+      // Offline: keep showing the app. Server functions still check the session.
+      const user = getKnownUser()
+      if (user) return { user }
+      throw error
+    }
   },
   notFoundComponent: NotFound,
   head: () => ({
@@ -96,6 +109,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   shellComponent: RootDocument,
 })
 
+function SeedKnownUser() {
+  useSeedKnownUser(Route.useRouteContext().user)
+  return null
+}
+
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
     <html lang={getLocale()} suppressHydrationWarning>
@@ -124,6 +142,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
             },
           ]}
         />
+        <SeedKnownUser />
         <ServiceWorkerRegistration />
         <Scripts />
       </body>

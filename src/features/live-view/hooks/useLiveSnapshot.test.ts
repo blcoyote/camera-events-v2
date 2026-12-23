@@ -5,6 +5,7 @@ import { useLiveSnapshot } from './useLiveSnapshot'
 
 class FakeImage {
   onload: (() => void) | null = null
+  onerror: (() => void) | null = null
   src = ''
   static instances: FakeImage[] = []
   constructor() {
@@ -23,6 +24,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
 })
+
+// One interval at a time, so each tick sees its own Date.now().
+function tick(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
 
 describe('useLiveSnapshot', () => {
   it('returns the base snapshot URL for the camera initially', () => {
@@ -56,27 +64,72 @@ describe('useLiveSnapshot', () => {
     expect(result.current).not.toBe('/api/cameras/front_porch/latest')
   })
 
-  it('ignores a stale preload that resolves after a newer one', () => {
+  it('does not start another request while one is in flight', () => {
+    renderHook(() => useLiveSnapshot('front_porch'))
+
+    tick(14_000)
+
+    expect(FakeImage.instances).toHaveLength(1)
+  })
+
+  it('shows a response that is slower than the interval', () => {
     const { result } = renderHook(() => useLiveSnapshot('front_porch'))
 
+    tick(6000)
     act(() => {
-      vi.advanceTimersByTime(2000)
-    })
-    act(() => {
-      vi.advanceTimersByTime(2000)
-    })
-    const [first, second] = FakeImage.instances
-
-    act(() => {
-      second.onload?.()
-    })
-    const afterSecond = result.current
-
-    act(() => {
-      first.onload?.()
+      FakeImage.instances[0].onload?.()
     })
 
-    expect(result.current).toBe(afterSecond)
+    expect(result.current).toBe(FakeImage.instances[0].src)
+  })
+
+  it('requests again after a failed request', () => {
+    renderHook(() => useLiveSnapshot('front_porch'))
+
+    tick(2000)
+    act(() => {
+      FakeImage.instances[0].onerror?.()
+    })
+    tick(2000)
+
+    expect(FakeImage.instances).toHaveLength(2)
+  })
+
+  it('replaces a request that has not settled after 15 seconds and ignores its late events', () => {
+    const { result } = renderHook(() => useLiveSnapshot('front_porch'))
+    const initial = result.current
+
+    tick(18_000)
+    expect(FakeImage.instances).toHaveLength(2)
+
+    act(() => {
+      FakeImage.instances[0].onload?.()
+    })
+    tick(2000)
+
+    expect(result.current).toBe(initial)
+    expect(FakeImage.instances).toHaveLength(2)
+  })
+
+  it('refreshes a new camera at once and ignores the old camera', () => {
+    const { result, rerender } = renderHook(
+      ({ camera }) => useLiveSnapshot(camera),
+      { initialProps: { camera: 'front_porch' } },
+    )
+    tick(2000)
+
+    rerender({ camera: 'garage' })
+    tick(2000)
+    expect(FakeImage.instances).toHaveLength(2)
+
+    act(() => {
+      FakeImage.instances[0].onload?.()
+      FakeImage.instances[0].onerror?.()
+    })
+    tick(2000)
+
+    expect(result.current).toBe('/api/cameras/garage/latest')
+    expect(FakeImage.instances).toHaveLength(2)
   })
 
   it('uses the refresh interval saved in localStorage instead of the 2s default', () => {

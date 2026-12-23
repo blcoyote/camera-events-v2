@@ -2,12 +2,17 @@ import { m } from '#/paraglide/messages.js'
 import { Download } from 'lucide-react'
 import { Alert } from '#/features/shared/components/ui/alert'
 import { Button } from '#/features/shared/components/ui/button'
+import { eventMediaUrl } from '#/features/shared/utils/eventMediaUrl'
 import { useSaveMedia } from '../hooks/useSaveMedia'
 import type { MediaKind } from '../hooks/useSaveMedia'
 import { mediaFilename } from '../utils/mediaFilename'
 
-export function getDownloadUrl(eventId: string, kind: MediaKind): string {
-  return `/api/events/${eventId}/${kind}?download=true`
+export function getDownloadUrl(
+  eventId: string,
+  kind: MediaKind,
+  ended = false,
+): string {
+  return eventMediaUrl(eventId, kind, ended, { download: 'true' })
 }
 
 export function DownloadActions({
@@ -17,6 +22,7 @@ export function DownloadActions({
   startTime,
   hasClip,
   hasSnapshot,
+  ended = false,
 }: {
   eventId: string
   camera: string
@@ -24,6 +30,7 @@ export function DownloadActions({
   startTime: number
   hasClip: boolean
   hasSnapshot: boolean
+  ended?: boolean
 }) {
   const { state, save } = useSaveMedia()
   if (!hasClip && !hasSnapshot) return null
@@ -40,7 +47,7 @@ export function DownloadActions({
         onClick={() =>
           save(
             kind,
-            getDownloadUrl(eventId, kind),
+            getDownloadUrl(eventId, kind, ended),
             mediaFilename({ camera, label, startTime, kind }),
           )
         }

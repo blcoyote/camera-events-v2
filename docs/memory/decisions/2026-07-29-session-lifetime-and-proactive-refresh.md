@@ -9,6 +9,11 @@ created: 2026-07-29
 > reload threshold is **1 hour** (was 6), and `SessionData` now carries an
 > `expiresAt` stamp so the client can renew _before_ the cookie lapses.
 
+> **Superseded** by [[decisions/2026-10-13-app-owned-session-cookie]]. Expiry is
+> absolute (30 days after sign-in): nothing slides the TTL, and `expiresAt` and
+> `useSessionRefresh` are gone, because re-issuing the cookie never extended it.
+> Only the 30-day lifetime still applies. The rest is history.
+
 ## Context
 
 The session cookie (`google-sso`) has always had a sliding TTL:

@@ -15,7 +15,7 @@ reason.
 
 We now need to distinguish an **admin** from an ordinary authenticated user. A
 role cannot live in the session cookie alone: the cookie is client-held, has a
-7-day TTL, and is reissued on every login, so there would be nowhere to record a
+30-day TTL, and is reissued on every login, so there would be nowhere to record a
 role that outlives a session or that an operator can inspect and change.
 
 ## Approach

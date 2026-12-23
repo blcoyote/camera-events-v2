@@ -5,10 +5,31 @@ import type { FavoriteEntry } from '#/features/shared/server/favorites/types'
 import { EventCard } from '#/features/shared/components/EventCard'
 import { FilterPill } from '#/features/shared/components/FilterPill'
 import { Button } from '#/features/shared/components/ui/button'
+import { Alert } from '#/features/shared/components/ui/alert'
 import { PageHeader } from '#/features/shared/components/PageHeader'
 
-export function FavoritesPage({ entries }: { entries: FavoriteEntry[] }) {
+export function FavoritesPage({
+  entries,
+  incomplete,
+}: {
+  entries: FavoriteEntry[]
+  incomplete: boolean
+}) {
   const [filter, setFilter] = useState<'all' | 'favorites' | 'shared'>('all')
+  if (entries.length === 0 && incomplete) {
+    return (
+      <main id="main-content" className="page-wrap px-4 pb-8 pt-3 sm:pt-14">
+        <PageHeader
+          eyebrow={m.shell_tab_favorites()}
+          title={m.favorites_page_title()}
+        />
+        <Alert variant="destructive" className="mx-auto mt-8 max-w-3xl">
+          {m.favorites_load_error()}
+        </Alert>
+      </main>
+    )
+  }
+
   if (entries.length === 0) {
     return (
       <main id="main-content" className="page-wrap px-4 pb-8 pt-3 sm:pt-14">
@@ -44,6 +65,11 @@ export function FavoritesPage({ entries }: { entries: FavoriteEntry[] }) {
         eyebrow={m.shell_tab_favorites()}
         title={m.favorites_page_title()}
       />
+      {incomplete && (
+        <Alert className="mx-auto mt-8 max-w-3xl">
+          {m.favorites_load_incomplete()}
+        </Alert>
+      )}
       <div
         role="group"
         aria-label={m.favorites_filter_label()}

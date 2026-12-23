@@ -13,7 +13,7 @@ import { getEventClipStream } from '#/features/shared/server/frigate/client'
 export async function handleClipRequest(
   eventId: string,
   isAuthenticated: boolean,
-  options?: { download?: boolean; rangeHeader?: string },
+  options?: { download?: boolean; rangeHeader?: string; ended?: boolean },
 ): Promise<Response> {
   if (!isAuthenticated) {
     return new Response(null, { status: 401 })
@@ -50,7 +50,10 @@ export async function handleClipRequest(
   const acceptRanges = upstream.get('Accept-Ranges')
   if (acceptRanges) headers.set('Accept-Ranges', acceptRanges)
   else if (result.data.status === 200) headers.set('Accept-Ranges', 'bytes')
-  headers.set('Cache-Control', 'public, max-age=3600')
+  headers.set(
+    'Cache-Control',
+    options?.ended ? 'private, max-age=3600' : 'private, no-cache',
+  )
   if (options?.download === true) {
     headers.set(
       'Content-Disposition',

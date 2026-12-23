@@ -7,6 +7,7 @@ import { Maximize } from 'lucide-react'
 import { cn } from '#/features/shared/utils/cn'
 import { Button } from '#/features/shared/components/ui/button'
 import { formatCameraName } from '#/features/shared/utils/eventFormatting'
+import { eventMediaUrl } from '#/features/shared/utils/eventMediaUrl'
 
 export function EventClipPlayer({
   eventId,
@@ -15,6 +16,7 @@ export function EventClipPlayer({
   poster,
   fallback,
   onZoom,
+  ended = false,
 }: {
   eventId: string
   camera: string
@@ -25,6 +27,7 @@ export function EventClipPlayer({
   fallback?: ReactNode
   /** Adds a zoom button over the playing clip. */
   onZoom?: () => void
+  ended?: boolean
 }) {
   // 'idle' covers the initial pre-error state — the video may or may not
   // be actively playing; we only track whether the browser has surfaced
@@ -32,6 +35,13 @@ export function EventClipPlayer({
   const [status, setStatus] = useState<'idle' | 'errored'>('idle')
 
   const [retry, setRetry] = useState(0)
+
+  // A new URL restarts playback, so take the finished clip only after an error or the end.
+  const [clipEnded, setClipEnded] = useState(ended)
+  if (status === 'errored' && clipEnded !== ended) {
+    setClipEnded(ended)
+    setStatus('idle')
+  }
 
   const ariaLabel = m.details_clip_aria({
     label: translateLabel(label, getLocale()),
@@ -76,7 +86,12 @@ export function EventClipPlayer({
       {status === 'idle' ? (
         <video
           key={retry}
-          src={`/api/events/${eventId}/clip${retry > 0 ? `?retry=${retry}` : ''}`}
+          src={eventMediaUrl(
+            eventId,
+            'clip',
+            clipEnded,
+            retry > 0 ? { retry: String(retry) } : {},
+          )}
           controls
           playsInline
           preload="metadata"
@@ -84,6 +99,7 @@ export function EventClipPlayer({
           aria-label={ariaLabel}
           className="h-full w-full"
           onError={() => setStatus('errored')}
+          onEnded={() => setClipEnded(ended)}
         />
       ) : (
         <div

@@ -64,8 +64,8 @@ directly against `src/features/`.
 The plan's dependency rule was absolute: "No feature may import from another
 feature." In the current code, two features violate it in one direction only:
 
-- `src/features/shell/components/Header.tsx` imports `useStandaloneAuth` and
-  `useSessionRefresh` from `#/features/auth/hooks/...`.
+- `src/features/shell/components/Header.tsx` imports `useStandaloneAuth` from
+  `#/features/auth/hooks/...`.
 - `src/features/home/pages/HomePage.tsx` imports `useStandaloneAuth` from the
   same place.
 
@@ -78,7 +78,7 @@ holds everywhere except this one pattern: UI outside `auth` reads
 client-side auth state directly from `auth`'s hooks rather than that state
 being lifted into `shared/`. Treat this as the accepted shape, not an
 oversight to silently "fix" by moving the hooks — if it gets revisited, do it
-as a deliberate move of `useStandaloneAuth`/`useSessionRefresh` into `shared/`
+as a deliberate move of `useStandaloneAuth` into `shared/`
 with its own review, not a drive-by.
 
 ## Why it matters

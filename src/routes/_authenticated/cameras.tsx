@@ -26,7 +26,7 @@ function CamerasRoute() {
   const [imgRefreshKey, setImgRefreshKey] = useState(0)
 
   const onRefresh = useCallback(async () => {
-    clearCacheFn().catch(() => {})
+    await clearCacheFn().catch(() => {})
     setImgRefreshKey((k) => k + 1)
     await router.invalidate()
   }, [router])

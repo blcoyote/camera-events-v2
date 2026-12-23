@@ -40,9 +40,6 @@ vi.mock('#/features/shared/navigation/useBreadcrumbs', () => ({
 vi.mock('#/features/auth/hooks/useStandaloneAuth', () => ({
   useStandaloneAuth: () => ({ onClick: () => {} }),
 }))
-vi.mock('#/features/auth/hooks/useSessionRefresh', () => ({
-  useSessionRefresh: () => {},
-}))
 vi.mock('./AvatarMenu', () => ({ AvatarMenu: () => null }))
 vi.mock('./ThemeToggle', () => ({ ThemeToggle: () => null }))
 
@@ -129,5 +126,20 @@ describe('Header desktop nav', () => {
       exact: true,
       includeSearch: false,
     })
+  })
+})
+
+describe('Header sign-in button', () => {
+  it.each([
+    ['/', '/settings', '/api/auth/google?returnTo=%2Fsettings'],
+    ['/', 5, '/api/auth/google'],
+    ['/cameras', '/settings', '/api/auth/google'],
+  ])('on %s with returnTo %j links to %s', (pathname, returnTo, href) => {
+    mockUser = null
+    mockLocation = { pathname, search: { returnTo } }
+    render(<Header />)
+    expect(
+      screen.getByRole('link', { name: 'Sign in with Google' }),
+    ).toHaveAttribute('href', href)
   })
 })

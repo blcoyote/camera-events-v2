@@ -108,7 +108,12 @@ async function frigateGet<T>(
   if (cached !== undefined) {
     return cached as FrigateResult<T>
   }
+  // A caller whose time is up can still use what is cached.
+  if (timeoutMs !== undefined && timeoutMs <= 0) {
+    return { ok: false, error: 'Out of time' }
+  }
 
+  const { generation } = frigateCache
   const result = await frigateFetch(
     path,
     params,
@@ -116,7 +121,7 @@ async function frigateGet<T>(
     timeoutMs,
   )
 
-  if (result.ok) {
+  if (result.ok && frigateCache.generation === generation) {
     frigateCache.set(url, result)
   }
 
@@ -189,13 +194,16 @@ export async function getEventUncached(
   if (process.env.FRIGATE_MOCK === 'true')
     return (await loadMock()).getEvent(eventId, timeoutMs)
   const path = `/api/events/${eventId}`
+  const { generation } = frigateCache
   const result = await frigateFetch(
     path,
     undefined,
     (res) => res.json() as Promise<FrigateEvent>,
     timeoutMs,
   )
-  if (result.ok) frigateCache.set(buildUrl(path), result)
+  if (result.ok && frigateCache.generation === generation) {
+    frigateCache.set(buildUrl(path), result)
+  }
   return result
 }
 
@@ -251,6 +259,13 @@ export async function getEventClipStream(
   const path = `/api/events/${eventId}/clip.mp4`
   // The span ends when headers arrive; the body stream is not awaited.
   return frigateSpan('GET', path, async (span) => {
+    // The timeout covers the wait for headers only: a signal left armed would
+    // also abort a long body while it is being piped to the browser.
+    const abort = new AbortController()
+    const timer = setTimeout(
+      () => abort.abort(new DOMException('Timed out', 'TimeoutError')),
+      timeoutMs,
+    )
     try {
       const url = buildUrl(path)
       const headers = new Headers()
@@ -259,7 +274,7 @@ export async function getEventClipStream(
       }
       const response = await fetch(url, {
         headers,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: abort.signal,
       })
       span?.setAttribute('http.response.status_code', response.status)
       if (!response.ok) spanError(span, `HTTP ${response.status}`)
@@ -278,6 +293,8 @@ export async function getEventClipStream(
       const message = err instanceof Error ? err.message : String(err)
       spanError(span, message)
       return { ok: false, error: message }
+    } finally {
+      clearTimeout(timer)
     }
   })
 }

@@ -1,52 +1,102 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, cleanup } from '@testing-library/react'
+import { createElement } from 'react'
 
-const mockGetUserFavoritedEventsFn = vi.fn()
-
+const mockGetFavoritesPageDataFn = vi.fn()
 vi.mock('#/features/shared/server/favorites/favorites-fns', () => ({
-  getFavoritesPageFn: mockGetUserFavoritedEventsFn,
-  toggleFavoriteFn: vi.fn(),
+  getFavoritesPageDataFn: mockGetFavoritesPageDataFn,
 }))
 
+const mockClearCacheFn = vi.fn()
+vi.mock('#/features/shared/server/frigate/cache-actions', () => ({
+  clearCacheFn: mockClearCacheFn,
+}))
+
+const mockInvalidate = vi.fn()
 vi.mock('@tanstack/react-router', () => ({
-  createFileRoute: () => () => ({}),
+  createFileRoute: () => (options: object) => ({
+    ...options,
+    useLoaderData: () => ({ entries: [], incomplete: false }),
+  }),
+  useRouter: () => ({ invalidate: mockInvalidate }),
   Link: () => null,
 }))
 
-vi.mock('@tanstack/react-start', () => ({
-  createServerFn: () => ({
-    handler: (fn: unknown) => fn,
-  }),
-}))
-
-vi.mock('#/features/camera-events/components/FavoritesPage', () => ({
+vi.mock('#/features/favorites/pages/FavoritesPage', () => ({
   FavoritesPage: () => null,
 }))
 
-vi.mock('#/features/camera-events/components/FavoritesLoading', () => ({
-  FavoritesLoading: () => null,
+const mockUsePullToRefresh = vi.fn((_opts: unknown) => ({
+  pullDistance: 0,
+  isRefreshing: false,
+  isComplete: false,
+}))
+vi.mock('#/features/shared/hooks/usePullToRefresh', () => ({
+  usePullToRefresh: mockUsePullToRefresh,
 }))
 
-const { favoritesLoader } = await import('./favorites')
+const mockUseRefetchOnFocus =
+  vi.fn<(opts: { onRefresh: () => Promise<void> }) => void>()
+vi.mock('#/features/shared/hooks/useRefetchOnFocus', () => ({
+  useRefetchOnFocus: mockUseRefetchOnFocus,
+}))
 
-const MOCK_ENTRIES = [
-  { event: { id: 'evt-1' }, favorited: true, sharedBy: [] },
-  { event: { id: 'evt-2' }, favorited: false, sharedBy: ['Alice'] },
-]
+const { favoritesLoader, Route } = await import('./favorites')
+
+const DATA = {
+  entries: [{ event: { id: 'evt-1' }, favorited: true, sharedBy: [] }],
+  incomplete: false,
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockGetUserFavoritedEventsFn.mockResolvedValue(MOCK_ENTRIES)
+  mockGetFavoritesPageDataFn.mockResolvedValue(DATA)
+  mockClearCacheFn.mockResolvedValue(undefined)
 })
 
+afterEach(cleanup)
+
 describe('favoritesLoader', () => {
-  it('returns the array from getFavoritesPageFn', async () => {
-    const result = await favoritesLoader()
-    expect(result).toEqual(MOCK_ENTRIES)
+  it('returns the data from getFavoritesPageDataFn', async () => {
+    expect(await favoritesLoader()).toEqual(DATA)
   })
 
-  it('returns [] when getFavoritesPageFn throws', async () => {
-    mockGetUserFavoritedEventsFn.mockRejectedValue(new Error('Unauthorized'))
-    const result = await favoritesLoader()
-    expect(result).toEqual([])
+  it('lets a failed call reach the route error page', async () => {
+    mockGetFavoritesPageDataFn.mockRejectedValue(new Error('down'))
+    await expect(favoritesLoader()).rejects.toThrow('down')
+  })
+})
+
+describe('favorites route refresh', () => {
+  const Component = (Route as unknown as { component: () => null }).component
+
+  const pulled = () =>
+    mockUsePullToRefresh.mock.calls[0][0] as { onRefresh: () => Promise<void> }
+
+  it('clears the cache before reloading on pull', async () => {
+    const order: string[] = []
+    mockClearCacheFn.mockImplementation(async () => {
+      await Promise.resolve()
+      order.push('clear')
+    })
+    mockInvalidate.mockImplementation(() => order.push('invalidate'))
+    render(createElement(Component))
+    await pulled().onRefresh()
+    expect(order).toEqual(['clear', 'invalidate'])
+  })
+
+  it('reloads on focus without clearing the shared cache', async () => {
+    render(createElement(Component))
+    await mockUseRefetchOnFocus.mock.calls[0][0].onRefresh()
+    expect(mockInvalidate).toHaveBeenCalledOnce()
+    expect(mockClearCacheFn).not.toHaveBeenCalled()
+  })
+
+  it('still reloads when clearing the cache fails', async () => {
+    mockClearCacheFn.mockRejectedValue(new Error('down'))
+    render(createElement(Component))
+    await pulled().onRefresh()
+    expect(mockInvalidate).toHaveBeenCalledOnce()
   })
 })

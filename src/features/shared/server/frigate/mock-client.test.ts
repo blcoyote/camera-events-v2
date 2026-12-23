@@ -86,13 +86,23 @@ describe('mock-client', () => {
       }
     })
 
+    it('includes one recent event that is still ongoing', async () => {
+      const result = await getEvents({ limit: 5 })
+      if (!result.ok) throw new Error(result.error)
+      const ongoing = result.data.filter((e) => e.end_time === null)
+      expect(ongoing).toHaveLength(1)
+      expect(Date.now() / 1000 - ongoing[0].start_time).toBeLessThan(120)
+    })
+
     it('generates events with realistic fields', async () => {
       const result = await getEvents({ limit: 5 })
       if (!result.ok) return
       for (const event of result.data) {
         expect(event.id).toBeTruthy()
         expect(event.start_time).toBeLessThan(Date.now() / 1000)
-        expect(event.end_time).toBeGreaterThan(event.start_time)
+        if (event.end_time !== null) {
+          expect(event.end_time).toBeGreaterThan(event.start_time)
+        }
         expect(event.zones.length).toBeGreaterThanOrEqual(1)
         expect(event.data.score).toBeGreaterThanOrEqual(0.5)
         expect(event.data.score).toBeLessThanOrEqual(0.99)

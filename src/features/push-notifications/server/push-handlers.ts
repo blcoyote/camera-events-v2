@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { isPushEnabled, getVapidPublicKey, sendPushNotification } from './push'
 import { getPushStore } from './push-store'
 import { getCameras } from '#/features/shared/server/frigate/client'
+import { m } from '#/paraglide/messages.js'
 import { readBodyField } from './request-body'
 import { isPushLocale } from './push-locale'
 
@@ -123,27 +124,28 @@ export async function handleTest(
   }
 
   const subscriptions = (await getPushStore()).getSubscriptionsByUserId(userId)
-  const payload = {
-    title: 'Test Notification',
-    body: 'Push notifications are working!',
-    url: '/',
-    // Its own tag, so a test push never replaces a live camera notification.
-    tag: 'push-test',
-  }
-
   const results = await Promise.allSettled(
-    subscriptions.map((sub) =>
-      sendPushNotification(
+    subscriptions.map((sub) => {
+      const locale = isPushLocale(sub.locale) ? sub.locale : 'en'
+      return sendPushNotification(
         {
           endpoint: sub.endpoint,
           keys: { p256dh: sub.p256dh, auth: sub.auth },
         },
-        payload,
-      ),
-    ),
+        {
+          title: m.push_test_title({}, { locale }),
+          body: m.push_test_body({}, { locale }),
+          url: '/',
+          // Its own tag, so a test push never replaces a live camera notification.
+          tag: 'push-test',
+        },
+      )
+    }),
   )
 
-  const sent = results.filter((r) => r.status === 'fulfilled').length
+  const sent = results.filter(
+    (r) => r.status === 'fulfilled' && r.value === 'sent',
+  ).length
   return { status: 200, body: { sent } }
 }
 

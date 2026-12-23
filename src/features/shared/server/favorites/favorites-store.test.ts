@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import type { FavoritesStore } from './favorites-store'
 import { createFavoritesStore } from './favorites-store'
+import { openSqlite } from '#/features/shared/server/sqlite'
 
 let store: FavoritesStore
 let tmpDir: string
@@ -25,6 +26,36 @@ describe('favorites-store table initialization', () => {
 
   it('creates event_shares table on init', () => {
     expect(store.tableNames()).toContain('event_shares')
+  })
+})
+
+describe('pending retains', () => {
+  it('lists a marked event once, until it is cleared', () => {
+    store.addFavorite('u1', 'e1')
+    store.addFavorite('u1', 'e1')
+    expect(store.getPendingRetains()).toEqual(['e1'])
+    store.clearRetainPending('e1')
+    expect(store.getPendingRetains()).toEqual([])
+  })
+
+  it('is marked by the first favorite or share itself, not by later ones', () => {
+    store.addFavorite('u1', 'e1')
+    store.addShare('e2', 'u1', 'u2')
+    expect(store.getPendingRetains().sort()).toEqual(['e1', 'e2'])
+    store.clearRetainPending('e1')
+    store.addFavorite('u2', 'e1')
+    store.addShare('e1', 'u1', 'u3')
+    expect(store.getPendingRetains()).toEqual(['e2'])
+  })
+
+  it('survives closing and re-opening the database', async () => {
+    const dbPath = path.join(tmpDir, 'pending.db')
+    const first = await createFavoritesStore(dbPath)
+    first.addFavorite('u1', 'e1')
+    first.close()
+    const second = await createFavoritesStore(dbPath)
+    expect(second.getPendingRetains()).toEqual(['e1'])
+    second.close()
   })
 })
 
@@ -217,5 +248,64 @@ describe('persistence across close/reopen', () => {
 
     // Re-assign so afterEach close() does not fail on already-closed db
     store = await createFavoritesStore(path.join(tmpDir, 'dummy.db'))
+  })
+})
+
+describe('getFavoritesStore singleton', () => {
+  let singletonTmpDir: string
+  let originalCwd: string
+
+  beforeEach(() => {
+    singletonTmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'favorites-store-singleton-'),
+    )
+    // getFavoritesStore() always resolves the default relative DB path.
+    originalCwd = process.cwd()
+    process.chdir(singletonTmpDir)
+  })
+
+  afterEach(() => {
+    process.chdir(originalCwd)
+    vi.doUnmock('#/features/shared/server/sqlite')
+    vi.resetModules()
+    fs.rmSync(singletonTmpDir, { recursive: true, force: true })
+  })
+
+  it('closes the connection when setting up the schema fails', async () => {
+    const close = vi.fn()
+    vi.doMock('#/features/shared/server/sqlite', () => ({
+      openSqlite: async () => ({
+        pragmaWrite: () => {},
+        exec: () => {
+          throw new Error('disk full')
+        },
+        close,
+      }),
+    }))
+    vi.resetModules()
+    const { getFavoritesStore } = await import('./favorites-store')
+    await expect(getFavoritesStore()).rejects.toThrow('disk full')
+    expect(close).toHaveBeenCalledOnce()
+  })
+
+  it('does not cache a rejection', async () => {
+    const originalOpen = openSqlite
+    let callCount = 0
+
+    vi.doMock('#/features/shared/server/sqlite', () => ({
+      openSqlite: vi.fn(async (...args: Parameters<typeof originalOpen>) => {
+        callCount++
+        if (callCount === 1) throw new Error('Simulated open failure')
+        return originalOpen(...args)
+      }),
+    }))
+
+    vi.resetModules()
+    const { getFavoritesStore } = await import('./favorites-store')
+
+    await expect(getFavoritesStore()).rejects.toThrow('Simulated open failure')
+    const s = await getFavoritesStore()
+    expect(typeof s.addFavorite).toBe('function')
+    s.close()
   })
 })

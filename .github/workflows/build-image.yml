@@ -67,10 +67,28 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Prune old images (keep 20 most recent)
+      # A promotion that lags behind must not lose the image :release points to
+      - name: Resolve the digests :release points to
+        id: release
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        run: |
+          if json=$(docker buildx imagetools inspect "$IMAGE:release" --format '{{json .Manifest}}') &&
+            regex=$(jq -er 'if (.manifests | length) > 0 then [.digest, .manifests[].digest] else error("not an image index") end
+              | if all(type == "string" and test("^sha256:[0-9a-f]{64}$")) then "^(" + join("|") + ")$" else error("unexpected digest") end' <<<"$json")
+          then
+            echo "ignore=$regex" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not resolve the :release digests; skipping image pruning."
+          fi
+
+      - name: Prune old images
+        if: steps.release.outputs.ignore != ''
         uses: actions/delete-package-versions@v5
         with:
           package-name: camera-events-v2
           package-type: container
-          min-versions-to-keep: 20
+          # 60 = about 20 builds x 3 versions (index + amd64 + arm64)
+          min-versions-to-keep: 60
+          ignore-versions: ${{ steps.release.outputs.ignore }}
           delete-only-untagged-versions: false

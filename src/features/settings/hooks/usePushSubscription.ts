@@ -60,8 +60,8 @@ export interface UsePushSubscriptionReturn {
   subscribe: () => Promise<void>
   /** Unsubscribe from push */
   unsubscribe: () => Promise<void>
-  /** Send a test notification, returns number of devices notified */
-  sendTest: () => Promise<number>
+  /** Send a test notification: number of devices notified, null if the request failed */
+  sendTest: () => Promise<number | null>
 }
 
 export function usePushSubscription(): UsePushSubscriptionReturn {
@@ -232,7 +232,7 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
     }
   }, [currentSubscription])
 
-  const sendTest = useCallback(async (): Promise<number> => {
+  const sendTest = useCallback(async (): Promise<number | null> => {
     setIsLoading(true)
     setError(null)
 
@@ -253,7 +253,7 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
       setError(
         err instanceof Error ? err.message : m.settings_error_send_test(),
       )
-      return 0
+      return null
     } finally {
       setIsLoading(false)
     }

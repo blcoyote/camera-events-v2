@@ -32,9 +32,10 @@ The old implementation was h3 v2's session: the `google-sso` cookie held an iron
   `startNewAppSession()` and `clearAppSession()` on top of TanStack's
   `getCookie` / `setCookie` / `deleteCookie`. `requireSession()` and
   `resolveIsAuthenticated()` sit on top of it.
-- **Expiry stays absolute**, as it was under h3: `createdAt` is kept on every
-  update, and the cookie dies `maxAge` after sign-in. `resolveUserFromSession`'s
-  `expiresAt` stamp still implies a sliding TTL; see bd `ce-018`.
+- **Expiry is absolute**, as it was under h3: the session dies 30 days after
+  sign-in. Only sign-in writes the cookie; reading a session never re-issues it,
+  and there is no client-side refresh reload. Older cookies that carry an
+  `expiresAt` field still work; the field is ignored.
 
 The migration also brought three intentional behaviour changes:
 

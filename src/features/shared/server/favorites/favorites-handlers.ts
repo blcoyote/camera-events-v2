@@ -7,7 +7,7 @@ import {
   getEvent,
 } from '#/features/shared/server/frigate/client'
 import { getUserStore } from '#/features/shared/server/users/user-store'
-import type { FavoriteEntry } from './types'
+import type { FavoriteEntry, FavoritesPageData } from './types'
 import { getFavoritesStore } from './favorites-store'
 import type { FavoritesStore } from './favorites-store'
 import { log } from '#/features/shared/server/log'
@@ -34,6 +34,28 @@ function enqueueRetention(
   return run
 }
 
+/** One retain call. Stays pending unless it succeeded or the event is gone. */
+async function attemptRetain(
+  store: FavoritesStore,
+  eventId: string,
+): Promise<void> {
+  try {
+    const r = await retainEvent(eventId)
+    if (r.ok || r.status === 404) store.clearRetainPending(eventId)
+    if (!r.ok)
+      log.warn('favorites', 'Retain failed', {
+        event_id: eventId,
+        status: r.status,
+        reason: r.error,
+      })
+  } catch (e) {
+    log.warn('favorites', 'Retain error', {
+      event_id: eventId,
+      reason: e instanceof Error ? e.message : String(e),
+    })
+  }
+}
+
 /** Retain the event in Frigate when it just gained its first reference. */
 export async function retainIfFirst(
   store: FavoritesStore,
@@ -42,21 +64,23 @@ export async function retainIfFirst(
   if (store.getReferenceCount(eventId) !== 1) return
   return enqueueRetention(eventId, async () => {
     if (store.getReferenceCount(eventId) === 0) return
-    try {
-      const r = await retainEvent(eventId)
-      if (!r.ok)
-        log.warn('favorites', 'Retain failed', {
-          event_id: eventId,
-          status: r.status,
-          reason: r.error,
-        })
-    } catch (e) {
-      log.warn('favorites', 'Retain error', {
-        event_id: eventId,
-        reason: e instanceof Error ? e.message : String(e),
-      })
-    }
+    await attemptRetain(store, eventId)
   })
+}
+
+/** Retry every retain that has not succeeded yet. */
+export async function retryPendingRetains(
+  store: FavoritesStore,
+): Promise<void> {
+  await mapLimited(store.getPendingRetains(), 10, (eventId) =>
+    enqueueRetention(eventId, async () => {
+      if (store.getReferenceCount(eventId) === 0) {
+        store.clearRetainPending(eventId)
+        return
+      }
+      await attemptRetain(store, eventId)
+    }),
+  )
 }
 
 /** Unretain the event in Frigate when it lost its last reference. */
@@ -65,6 +89,7 @@ export async function unretainIfLast(
   eventId: string,
 ): Promise<void> {
   if (store.getReferenceCount(eventId) !== 0) return
+  store.clearRetainPending(eventId)
   return enqueueRetention(eventId, async () => {
     if (store.getReferenceCount(eventId) !== 0) return
     try {
@@ -93,28 +118,34 @@ function senderName(
 }
 
 /**
- * Pure handler for toggling a favorite. Exported for unit testing.
+ * Pure handler for setting a favorite to a wanted value (safe to repeat, so a
+ * stale client cannot flip it the wrong way). Exported for unit testing.
  * Calls requireSession() as its first operation — userId never comes from input.
  */
-export async function toggleFavoriteHandler({
+export async function setFavoriteHandler({
   eventId,
+  favorited,
 }: {
   eventId: string
+  favorited: boolean
 }): Promise<{ favorited: boolean }> {
   const userId = await requireSession()
   if (!isValidEventId(eventId)) {
     throw new Error('Invalid event ID')
   }
+  if (typeof favorited !== 'boolean') {
+    throw new Error('Invalid favorited value')
+  }
   const store = await getFavoritesStore()
-  const currentlyFavorited = store.isFavorited(userId, eventId)
-  if (currentlyFavorited) {
-    store.removeFavorite(userId, eventId)
-    await unretainIfLast(store, eventId)
-  } else {
+  if (store.isFavorited(userId, eventId) === favorited) return { favorited }
+  if (favorited) {
     store.addFavorite(userId, eventId)
     await retainIfFirst(store, eventId)
+  } else {
+    store.removeFavorite(userId, eventId)
+    await unretainIfLast(store, eventId)
   }
-  return { favorited: !currentlyFavorited }
+  return { favorited }
 }
 
 /**
@@ -127,11 +158,33 @@ export async function getUserFavoritedEventIdsHandler(): Promise<string[]> {
   return store.getUserFavoritedEventIds(userId)
 }
 
+/** Bun drops a connection that stays silent for 10 s, so answer before that. */
+const PAGE_BUDGET_MS = 8_000
+
+/** Like Promise.all over items, with at most `limit` calls in flight. */
+async function mapLimited<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = []
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      results[i] = await fn(items[i])
+    }
+  }
+  await Promise.all(Array.from({ length: limit }, worker))
+  return results
+}
+
 /**
  * Pure handler for the Favorites page: own favorites merged with received
- * shares, newest activity first. Non-ok Frigate results are dropped.
+ * shares, newest activity first. Non-ok Frigate results are dropped; any other
+ * than 404 (deleted in Frigate) also marks the result incomplete.
  */
-export async function getFavoritesPageHandler(): Promise<FavoriteEntry[]> {
+export async function getFavoritesPageHandler(): Promise<FavoritesPageData> {
   const userId = await requireSession()
   const store = await getFavoritesStore()
   const users = await getUserStore()
@@ -161,7 +214,11 @@ export async function getFavoritesPageHandler(): Promise<FavoriteEntry[]> {
   const ids = [...byEvent.keys()].sort((a, b) =>
     byEvent.get(b)!.latest.localeCompare(byEvent.get(a)!.latest),
   )
-  const results = await Promise.all(ids.map((id) => getEvent(id)))
+  // Loaded events stay cached, so a reload continues where this one stopped.
+  const deadline = Date.now() + PAGE_BUDGET_MS
+  const results = await mapLimited(ids, 10, (id) =>
+    getEvent(id, deadline - Date.now()),
+  )
   const entries: FavoriteEntry[] = []
   results.forEach((r, i) => {
     if (!r.ok) return
@@ -172,7 +229,8 @@ export async function getFavoritesPageHandler(): Promise<FavoriteEntry[]> {
       sharedBy: e.senders.map((sub) => senderName(users, sub)),
     })
   })
-  return entries
+  const incomplete = results.some((r) => !r.ok && r.status !== 404)
+  return { entries, incomplete }
 }
 
 /** Sender names (oldest first, deduped) of the caller's shares of one event. */

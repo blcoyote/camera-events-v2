@@ -117,6 +117,29 @@ describe('AlertBanner component', () => {
 
     expect(replaceStateSpy).toHaveBeenCalled()
   })
+
+  it('keeps the alert after the URL cleanup empties the props', () => {
+    const { rerender } = render(<AlertBanner error="access_denied" />)
+
+    rerender(<AlertBanner />)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You declined the Google sign-in request.',
+    )
+  })
+
+  it('shows a later, different message even after the first was dismissed', () => {
+    const { rerender } = render(<AlertBanner error="access_denied" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }))
+    rerender(<AlertBanner />)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    rerender(<AlertBanner status="logged_out" />)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'You have been signed out.',
+    )
+  })
 })
 
 describe('AlertBanner in Danish', () => {

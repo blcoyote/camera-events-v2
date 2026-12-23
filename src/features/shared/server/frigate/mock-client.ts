@@ -255,6 +255,10 @@ export async function getEvents(
       startBefore: before ?? (after === undefined ? undefined : now - 30),
     }),
   )
+  // One event still in progress, so the "ongoing" state shows up in dev.
+  if (before === undefined && events.length > 0) {
+    events[0] = { ...events[0], start_time: now - 30, end_time: null }
+  }
   return { ok: true, data: events }
 }
 

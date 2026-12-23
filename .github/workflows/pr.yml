@@ -12,27 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      run_tests: ${{ steps.filter.outputs.run_tests }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Detect JS/TS file changes
-        id: filter
-        uses: dorny/paths-filter@v4
-        with:
-          filters: |
-            run_tests:
-              - '**/*.ts'
-              - '**/*.tsx'
-              - '**/*.js'
-              - '**/*.jsx'
-
   code_quality:
-    needs: changes
-    if: needs.changes.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -54,8 +34,6 @@ jobs:
         run: bun run format
 
   tests:
-    needs: changes
-    if: needs.changes.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -256,78 +256,6 @@ describe('getAppSession', () => {
     expect(session.data).toEqual({})
   })
 
-  it('update() on an empty session sets a cookie that round-trips and carries the merged data', async () => {
-    getCookieMock.mockReturnValue(undefined)
-
-    const now = 1_700_000_100_000
-    vi.useFakeTimers()
-    vi.setSystemTime(now)
-
-    const session = await getAppSession()
-    await session.update({ sub: 'new-sub', firstName: 'Grace' })
-
-    expect(setCookieMock).toHaveBeenCalledTimes(1)
-    const [name, value, options] = setCookieMock.mock.calls[0] as [
-      string,
-      string,
-      { httpOnly: boolean; sameSite: string; path: string; expires: Date },
-    ]
-
-    expect(name).toBe('google-sso')
-    expect(value.startsWith('Fe26.2**')).toBe(true)
-    expect(options).toMatchObject({
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-    })
-    expect(options.expires).toEqual(
-      new Date(now + SESSION_MAX_AGE_SECONDS * 1000),
-    )
-
-    const roundTripped = await unsealStoredSession<SessionData>(
-      value,
-      TEST_SECRET,
-      SESSION_MAX_AGE_SECONDS,
-      now,
-    )
-    expect(roundTripped?.data).toEqual({
-      sub: 'new-sub',
-      firstName: 'Grace',
-    })
-    expect(roundTripped?.createdAt).toBe(now)
-  })
-
-  it('update() on an existing session preserves id/createdAt and merges data', async () => {
-    const createdAt = 1_700_000_000_000
-    const stored: StoredSession<SessionData> = {
-      id: 'preserved-id',
-      createdAt,
-      data: { sub: 'original-sub', firstName: 'Ada' },
-    }
-    getCookieMock.mockReturnValue(await sealTestSession(stored))
-
-    vi.useFakeTimers()
-    vi.setSystemTime(createdAt + 500)
-
-    const session = await getAppSession()
-    await session.update({ firstName: 'Updated' })
-
-    const [, value] = setCookieMock.mock.calls[0] as [string, string]
-    const roundTripped = await unsealStoredSession<SessionData>(
-      value,
-      TEST_SECRET,
-      SESSION_MAX_AGE_SECONDS,
-      createdAt + 500,
-    )
-
-    expect(roundTripped?.id).toBe('preserved-id')
-    expect(roundTripped?.createdAt).toBe(createdAt)
-    expect(roundTripped?.data).toEqual({
-      sub: 'original-sub',
-      firstName: 'Updated',
-    })
-  })
-
   it('clear() clears the cookie', async () => {
     getCookieMock.mockReturnValue(undefined)
 
@@ -373,11 +301,18 @@ describe('startNewAppSession', () => {
     await startNewAppSession(newData)
 
     expect(setCookieMock).toHaveBeenCalledTimes(1)
-    const [, value, options] = setCookieMock.mock.calls[0] as [
+    const [name, value, options] = setCookieMock.mock.calls[0] as [
       string,
       string,
       { expires: Date },
     ]
+    expect(name).toBe('google-sso')
+    expect(value.startsWith('Fe26.2**')).toBe(true)
+    expect(options).toMatchObject({
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+    })
 
     const roundTripped = await unsealStoredSession<SessionData>(
       value,

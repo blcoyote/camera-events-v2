@@ -61,7 +61,9 @@ export function EventCard({
         time: formatRelativeTime(event.start_time),
       })}
       index={index}
-      image={<EventThumbnail eventId={event.id} />}
+      image={
+        <EventThumbnail eventId={event.id} ended={event.end_time !== null} />
+      }
       overlay={
         <>
           <div className="absolute left-3 top-3 flex items-center gap-2">

@@ -1,5 +1,5 @@
 ---
-status: open
+status: closed
 priority: normal
 created: 2026-09-21
 depends_on: []
@@ -64,4 +64,5 @@ nothing pointing at the original one-off failure.
 
 ## Outcome
 
-(filled in on close — what was done, or why it was closed without action)
+Fixed (ce-1e8.14): `getFavoritesStore()` now clears the cached promise on rejection,
+as `getPushStore()` does, with a regression test in `favorites-store.test.ts`.

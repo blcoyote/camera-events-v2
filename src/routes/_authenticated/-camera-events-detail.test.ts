@@ -115,6 +115,10 @@ describe('formatTimestamp in da', () => {
 })
 
 describe('formatDuration', () => {
+  it('says an event without an end time is ongoing', () => {
+    expect(formatDuration(100, null)).toBe('Ongoing')
+  })
+
   it('formats seconds-only durations', () => {
     expect(formatDuration(100, 130)).toBe('30s')
   })

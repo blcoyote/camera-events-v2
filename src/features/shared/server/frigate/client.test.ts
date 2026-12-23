@@ -924,3 +924,104 @@ describe('getEventUncached', () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('getEventClipStream timeout', () => {
+  const originalEnv = process.env.FRIGATE_URL
+  const originalFetch = globalThis.fetch
+
+  beforeEach(() => {
+    process.env.FRIGATE_URL = FRIGATE_URL
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    if (originalEnv === undefined) delete process.env.FRIGATE_URL
+    else process.env.FRIGATE_URL = originalEnv
+  })
+
+  it('delivers a body that takes longer than the timeout in full', async () => {
+    // Like real fetch: the signal also aborts the body while it streams.
+    globalThis.fetch = vi.fn((_url, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const timer = setTimeout(() => {
+            controller.enqueue(new Uint8Array([1, 2, 3]))
+            controller.close()
+          }, 60)
+          init?.signal?.addEventListener('abort', () => {
+            clearTimeout(timer)
+            controller.error(init.signal?.reason)
+          })
+        },
+      })
+      return Promise.resolve(new Response(body))
+    })
+    const { getEventClipStream } = await import('./client')
+    const result = await getEventClipStream('abc123', undefined, 20)
+
+    if (!result.ok) throw new Error(result.error)
+    const bytes = await new Response(result.data.body).arrayBuffer()
+    expect(new Uint8Array(bytes)).toEqual(new Uint8Array([1, 2, 3]))
+  })
+
+  it('returns ok:false when no headers arrive within the timeout', async () => {
+    globalThis.fetch = vi.fn(
+      (_url, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(init.signal?.reason),
+          )
+        }),
+    )
+    const { getEventClipStream } = await import('./client')
+    const result = await getEventClipStream('abc123', undefined, 20)
+
+    expect(result.ok).toBe(false)
+  })
+})
+
+describe('cache writes after a clear', () => {
+  const originalEnv = process.env.FRIGATE_URL
+  const originalFetch = globalThis.fetch
+
+  beforeEach(() => {
+    clearFrigateCache()
+    process.env.FRIGATE_URL = FRIGATE_URL
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+    clearFrigateCache()
+    if (originalEnv === undefined) delete process.env.FRIGATE_URL
+    else process.env.FRIGATE_URL = originalEnv
+  })
+
+  it.each(['getEvent', 'getEventUncached'] as const)(
+    '%s returns but does not cache a response that was in flight during a clear',
+    async (name) => {
+      const client = await import('./client')
+      const fetchMock = mockFetchJson(MOCK_EVENT)
+      globalThis.fetch = fetchMock
+      fetchMock.mockImplementationOnce(() => {
+        clearFrigateCache()
+        return Promise.resolve(new Response(JSON.stringify(MOCK_EVENT)))
+      })
+
+      const first = await client[name]('abc123')
+      await client.getEvent('abc123')
+
+      expect(first).toEqual({ ok: true, data: MOCK_EVENT })
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    },
+  )
+  it('with no time left answers from the cache only', async () => {
+    const { getEvent } = await import('./client')
+    const fetchMock = mockFetchJson(MOCK_EVENT)
+    globalThis.fetch = fetchMock
+    await getEvent('abc123')
+
+    expect(await getEvent('abc123', 0)).toEqual({ ok: true, data: MOCK_EVENT })
+    expect(await getEvent('def456', 0)).toMatchObject({ ok: false })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})

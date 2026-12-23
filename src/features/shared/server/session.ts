@@ -20,15 +20,6 @@ export type SessionData = {
   firstName: string
   email: string
   avatarUrl: string
-  /**
-   * Epoch milliseconds at which the session cookie expires, stamped each time
-   * the TTL slides. Optional because sessions issued before this field existed
-   * are still valid — they gain it on their next page load.
-   *
-   * The session cookie is httpOnly, so this is the only way the client can see
-   * how much session lifetime is left and refresh proactively.
-   */
-  expiresAt?: number
 }
 
 /**
@@ -93,13 +84,10 @@ export function getSessionConfig(): AppSessionConfig {
 }
 
 /**
- * The live session for the current request. `data` is a snapshot taken when
- * the session was read; `update`/`clear` perform the corresponding cookie
- * mutation.
+ * The session for the current request: a snapshot taken when it was read.
  */
 export type AppSession = {
   readonly data: Partial<SessionData>
-  update: (data: Partial<SessionData>) => Promise<void>
   clear: () => Promise<void>
 }
 
@@ -140,14 +128,6 @@ export async function getAppSession(): Promise<AppSession> {
 
   return {
     data,
-    async update(patch) {
-      const base = stored ?? createStoredSession<SessionData>()
-      const merged: StoredSession<SessionData> = {
-        ...base,
-        data: { ...base.data, ...patch },
-      }
-      await persistSession(merged, config)
-    },
     async clear() {
       await clearAppSession()
     },

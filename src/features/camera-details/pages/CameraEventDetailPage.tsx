@@ -16,6 +16,7 @@ import {
   getLabelDotColor,
   formatCameraName,
 } from '#/features/shared/utils/eventFormatting'
+import { eventMediaUrl } from '#/features/shared/utils/eventMediaUrl'
 import { SnapshotLightbox } from '#/features/shared/components/SnapshotLightbox'
 import { EventSnapshot } from '../components/EventSnapshot'
 import { EventClipPlayer } from '../components/EventClipPlayer'
@@ -91,7 +92,11 @@ export function formatTimestamp(unixSeconds: number): string {
   return formatDateTime(unixSeconds, getLocale())
 }
 
-export function formatDuration(startTime: number, endTime: number): string {
+export function formatDuration(
+  startTime: number,
+  endTime: number | null,
+): string {
+  if (endTime === null) return m.details_duration_ongoing()
   const diff = Math.round(endTime - startTime)
   if (diff < 60) return m.details_duration_seconds({ seconds: diff })
   const minutes = Math.floor(diff / 60)
@@ -312,7 +317,8 @@ function EventDetailContent({
   const { event } = state
   const dotColor = getLabelDotColor(event.label)
 
-  const snapshotSrc = `/api/events/${event.id}/snapshot`
+  const ended = event.end_time !== null
+  const snapshotSrc = eventMediaUrl(event.id, 'snapshot', ended)
   const zoom = () => setLightboxOpen(true)
   const snapshot = event.has_snapshot ? (
     <EventSnapshot
@@ -320,6 +326,7 @@ function EventDetailContent({
       camera={event.camera}
       label={event.label}
       onZoom={zoom}
+      ended={ended}
     />
   ) : undefined
   const snapshotAlt = m.details_snapshot_alt({
@@ -363,12 +370,14 @@ function EventDetailContent({
           <div className="-mx-4 mb-6 sm:mx-0 sm:mb-8">
             {event.has_clip ? (
               <EventClipPlayer
+                key={event.id}
                 eventId={event.id}
                 camera={event.camera}
                 label={event.label}
                 poster={event.has_snapshot ? snapshotSrc : undefined}
                 fallback={snapshot}
                 onZoom={event.has_snapshot ? zoom : undefined}
+                ended={ended}
               />
             ) : (
               snapshot
@@ -433,15 +442,16 @@ function EventDetailContent({
           )}
         </dl>
 
-        {/* key: a file fetched for one event must never be saved for another. */}
+        {/* key: never save a file fetched for another event, or before this one ended. */}
         <DownloadActions
-          key={event.id}
+          key={`${event.id} ${ended}`}
           eventId={event.id}
           camera={event.camera}
           label={event.label}
           startTime={event.start_time}
           hasClip={event.has_clip}
           hasSnapshot={event.has_snapshot}
+          ended={ended}
         />
       </section>
 

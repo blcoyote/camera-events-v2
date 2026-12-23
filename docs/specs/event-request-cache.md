@@ -4,7 +4,7 @@
 
 Frigate API responses for event data (event list, single event, event summary) are slow under load, degrading the perceived speed of the Camera Events pages. We will add a server-side in-memory cache with a 10-minute TTL to all JSON event requests made by the Frigate client, so that repeated requests within the TTL window are served instantly from memory instead of hitting Frigate again.
 
-TanStack Start has no built-in server-side data cache. The available options are: (a) an in-memory TTL cache within the Node.js process, (b) Redis as an external cache, or (c) HTTP `Cache-Control` headers for browser/CDN caching. Since this is a single-server deployment with no horizontal scaling, an in-memory cache is the simplest and most appropriate choice — adding Redis would introduce infrastructure complexity for no benefit at this scale. Binary media endpoints (thumbnails, snapshots, clips) are excluded because they are large, already set `Cache-Control: public, max-age=3600` on responses, and caching them in-process risks OOM.
+TanStack Start has no built-in server-side data cache. The available options are: (a) an in-memory TTL cache within the Node.js process, (b) Redis as an external cache, or (c) HTTP `Cache-Control` headers for browser/CDN caching. Since this is a single-server deployment with no horizontal scaling, an in-memory cache is the simplest and most appropriate choice — adding Redis would introduce infrastructure complexity for no benefit at this scale. Binary media endpoints (thumbnails, snapshots, clips) are excluded because they are large, already set `Cache-Control` on responses (`private`: `max-age=3600` once the event has ended, `no-cache` before), and caching them in-process risks OOM.
 
 ## User-Facing Behavior
 

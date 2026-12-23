@@ -109,3 +109,21 @@ describe('DownloadActions', () => {
     expect(button('Save clip')).toBeEnabled()
   })
 })
+
+describe('getDownloadUrl of an ended event', () => {
+  it('keeps download=true next to the hint', () => {
+    expect(getDownloadUrl('a.1', 'clip', true)).toBe(
+      '/api/events/a.1/clip?download=true&ended=1',
+    )
+  })
+})
+
+describe('DownloadActions of an ended event', () => {
+  it('saves from the hinted URL', () => {
+    render(<DownloadActions {...EVENT} ended />)
+    fireEvent.click(button('Save clip'))
+    expect(mockSave.mock.calls[0][1]).toBe(
+      '/api/events/e1/clip?download=true&ended=1',
+    )
+  })
+})

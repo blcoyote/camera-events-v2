@@ -18,6 +18,9 @@ interface CacheEntry<T> {
 export class TtlCache<T> {
   private cache = new Map<string, CacheEntry<T>>()
 
+  /** Bumped by clear(), so a fetch can tell its response predates one. */
+  generation = 0
+
   constructor(
     private readonly ttlMs: number,
     private readonly maxEntries: number,
@@ -51,6 +54,7 @@ export class TtlCache<T> {
 
   clear(): void {
     this.cache.clear()
+    this.generation++
   }
 
   get size(): number {

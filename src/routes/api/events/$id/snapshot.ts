@@ -11,7 +11,15 @@ export const Route = createFileRoute('/api/events/$id/snapshot')({
         const download = url.searchParams.get('download') === 'true'
         const bbox = url.searchParams.get('bbox') === 'true'
 
-        return handleSnapshotRequest(params.id, isAuthenticated, download, bbox)
+        const ended = url.searchParams.get('ended') === '1'
+
+        return handleSnapshotRequest(
+          params.id,
+          isAuthenticated,
+          download,
+          bbox,
+          ended,
+        )
       },
     },
   },

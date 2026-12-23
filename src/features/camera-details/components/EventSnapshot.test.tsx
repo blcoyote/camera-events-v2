@@ -9,6 +9,24 @@ afterEach(() => {
   cleanup()
 })
 
+describe('EventSnapshot of an ended event', () => {
+  it('hints in the src that the event has ended', () => {
+    render(
+      <EventSnapshot
+        eventId="a.1"
+        camera="front_door"
+        label="person"
+        onZoom={() => {}}
+        ended
+      />,
+    )
+    expect(screen.getByRole('img')).toHaveAttribute(
+      'src',
+      '/api/events/a.1/snapshot?ended=1',
+    )
+  })
+})
+
 describe('EventSnapshot', () => {
   it('uses the snapshot URL for the given event', () => {
     render(

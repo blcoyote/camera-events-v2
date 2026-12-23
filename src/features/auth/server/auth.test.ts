@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Mock } from 'vitest'
 import {
   buildOAuthState,
   parseOAuthState,
@@ -10,22 +9,6 @@ import {
   redirectTo,
   resolveUserFromSession,
 } from './auth'
-import { computeSessionExpiry } from '#/features/shared/utils/sessionTtl'
-import type { SessionData } from '#/features/shared/server/session'
-
-type MockSession = {
-  data: Partial<SessionData>
-  update: Mock<(data: SessionData) => Promise<void>>
-}
-
-function makeSession(data: Partial<SessionData> = {}): MockSession {
-  return {
-    data,
-    update: vi
-      .fn<(data: SessionData) => Promise<void>>()
-      .mockResolvedValue(undefined),
-  }
-}
 
 describe('OAUTH_SCOPES', () => {
   it('includes openid, profile, and email', () => {
@@ -181,106 +164,32 @@ describe('parseOAuthState', () => {
 })
 
 describe('resolveUserFromSession', () => {
-  it('returns null and skips update when session has no sub', async () => {
-    const session = makeSession({})
-    const result = await resolveUserFromSession(session)
-    expect(result).toBeNull()
-    expect(session.update).not.toHaveBeenCalled()
+  // Reading must not re-issue the cookie: expiry is absolute from sign-in.
+  it('returns null when session has no sub', () => {
+    expect(resolveUserFromSession({ data: {} })).toBeNull()
   })
 
-  it('returns SessionData and calls session.update to slide the TTL', async () => {
-    const session = makeSession({
+  it('returns the user without touching the cookie', () => {
+    const data = {
       sub: 'google-sub-123',
       firstName: 'Ada',
       email: 'ada@example.com',
       avatarUrl: 'https://example.com/avatar.png',
-    })
-    const now = 1_700_000_000_000
+    }
+    const update = vi.fn()
 
-    const result = await resolveUserFromSession(session, now)
-
-    expect(result).toEqual({
-      sub: 'google-sub-123',
-      firstName: 'Ada',
-      email: 'ada@example.com',
-      avatarUrl: 'https://example.com/avatar.png',
-      expiresAt: computeSessionExpiry(now),
-    })
-    expect(session.update).toHaveBeenCalledOnce()
-    expect(session.update).toHaveBeenCalledWith({
-      sub: 'google-sub-123',
-      firstName: 'Ada',
-      email: 'ada@example.com',
-      avatarUrl: 'https://example.com/avatar.png',
-      expiresAt: computeSessionExpiry(now),
-    })
+    expect(resolveUserFromSession({ data, update } as never)).toEqual(data)
+    expect(update).not.toHaveBeenCalled()
   })
 
-  it('stamps a fresh expiry rather than reusing the stale one from the cookie', async () => {
-    const staleExpiry = 1_600_000_000_000
-    const session = makeSession({ sub: 'sub-1', expiresAt: staleExpiry })
-    const now = 1_700_000_000_000
+  it('accepts an older cookie that still carries expiresAt', () => {
+    const data = { sub: 'sub-1', expiresAt: 1_600_000_000_000 }
 
-    const result = await resolveUserFromSession(session, now)
-
-    expect(result?.expiresAt).toBe(computeSessionExpiry(now))
-    expect(result?.expiresAt).not.toBe(staleExpiry)
-  })
-
-  it('defaults the expiry stamp to the current clock', async () => {
-    const before = Date.now()
-    const session = makeSession({ sub: 'sub-1' })
-
-    const result = await resolveUserFromSession(session)
-
-    expect(result?.expiresAt).toBeGreaterThanOrEqual(
-      computeSessionExpiry(before),
-    )
-    expect(result?.expiresAt).toBeLessThanOrEqual(
-      computeSessionExpiry(Date.now()),
-    )
-  })
-
-  it('returns SessionData even when session.update rejects (TTL slide is non-fatal)', async () => {
-    const session = makeSession({
-      sub: 'google-sub-123',
-      firstName: 'Ada',
-      email: 'ada@example.com',
-      avatarUrl: 'https://example.com/avatar.png',
-    })
-    session.update.mockRejectedValue(new Error('cookie write failed'))
-    const now = 1_700_000_000_000
-
-    const result = await resolveUserFromSession(session, now)
-
-    expect(result).toEqual({
-      sub: 'google-sub-123',
-      firstName: 'Ada',
-      email: 'ada@example.com',
-      avatarUrl: 'https://example.com/avatar.png',
-      expiresAt: computeSessionExpiry(now),
-    })
-  })
-
-  it('fills missing optional fields with empty strings', async () => {
-    const session = makeSession({ sub: 'sub-only' })
-    const now = 1_700_000_000_000
-
-    const result = await resolveUserFromSession(session, now)
-
-    expect(result).toEqual({
-      sub: 'sub-only',
+    expect(resolveUserFromSession({ data } as never)).toEqual({
+      sub: 'sub-1',
       firstName: '',
       email: '',
       avatarUrl: '',
-      expiresAt: computeSessionExpiry(now),
-    })
-    expect(session.update).toHaveBeenCalledWith({
-      sub: 'sub-only',
-      firstName: '',
-      email: '',
-      avatarUrl: '',
-      expiresAt: computeSessionExpiry(now),
     })
   })
 })

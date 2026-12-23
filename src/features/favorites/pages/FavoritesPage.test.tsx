@@ -81,7 +81,12 @@ describe('FavoritesPage', () => {
   it.each([[[]], [['evt-1']]])(
     'renders a phone-hidden h1 header (events: %j)',
     (ids: string[]) => {
-      render(<FavoritesPage entries={ids.map((id) => entry(id))} />)
+      render(
+        <FavoritesPage
+          incomplete={false}
+          entries={ids.map((id) => entry(id))}
+        />,
+      )
       expect(
         screen.getByRole('heading', { level: 1, name: 'Your Favorites' }),
       ).toHaveClass('sr-only', 'sm:not-sr-only')
@@ -89,7 +94,12 @@ describe('FavoritesPage', () => {
   )
 
   it('renders one EventCard per event', () => {
-    render(<FavoritesPage entries={[entry('evt-1'), entry('evt-2')]} />)
+    render(
+      <FavoritesPage
+        incomplete={false}
+        entries={[entry('evt-1'), entry('evt-2')]}
+      />,
+    )
     const cards = screen.getAllByTestId('event-card')
     expect(cards).toHaveLength(2)
   })
@@ -97,6 +107,7 @@ describe('FavoritesPage', () => {
   it('passes each entry favorited flag and sharedBy to its EventCard', () => {
     render(
       <FavoritesPage
+        incomplete={false}
         entries={[entry('evt-1'), entry('evt-2', false, ['Alice', null])]}
       />,
     )
@@ -108,31 +119,31 @@ describe('FavoritesPage', () => {
   })
 
   it('passes origin from=favorites to each EventCard', () => {
-    render(<FavoritesPage entries={[entry('evt-1')]} />)
+    render(<FavoritesPage incomplete={false} entries={[entry('evt-1')]} />)
     expect(screen.getByTestId('event-card').dataset.origin).toBe(
       '{"from":"favorites"}',
     )
   })
 
   it('renders empty state headline when no events', () => {
-    render(<FavoritesPage entries={[]} />)
+    render(<FavoritesPage incomplete={false} entries={[]} />)
     expect(screen.getByText(/no favorites yet/i)).toBeInTheDocument()
   })
 
   it('renders a "Browse events" link to /camera-events in empty state', () => {
-    render(<FavoritesPage entries={[]} />)
+    render(<FavoritesPage incomplete={false} entries={[]} />)
     const link = screen.getByRole('link', { name: /browse events/i })
     expect(link).toBeInTheDocument()
     expect(link).toHaveAttribute('href', '/camera-events')
   })
 
   it('does not render event cards in empty state', () => {
-    render(<FavoritesPage entries={[]} />)
+    render(<FavoritesPage incomplete={false} entries={[]} />)
     expect(screen.queryByTestId('event-card')).not.toBeInTheDocument()
   })
 
   it('renders section with accessible label when events present', () => {
-    render(<FavoritesPage entries={[entry('evt-1')]} />)
+    render(<FavoritesPage incomplete={false} entries={[entry('evt-1')]} />)
     expect(
       screen.getByRole('region', { name: /favorited events/i }),
     ).toBeInTheDocument()
@@ -148,7 +159,7 @@ describe('FavoritesPage', () => {
       screen.getAllByTestId('event-card').map((c) => c.dataset.eventId)
 
     it('renders pills with counts, All pressed by default', () => {
-      render(<FavoritesPage entries={entries} />)
+      render(<FavoritesPage incomplete={false} entries={entries} />)
       const group = screen.getByRole('group', { name: 'Filter favorites' })
       expect(group).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /^All ?3$/ })).toHaveAttribute(
@@ -166,7 +177,7 @@ describe('FavoritesPage', () => {
 
     it('Favorites shows only favorited; Shared only shared; both appears in each', async () => {
       const user = userEvent.setup()
-      render(<FavoritesPage entries={entries} />)
+      render(<FavoritesPage incomplete={false} entries={entries} />)
       await user.click(screen.getByRole('button', { name: /^Favorites ?2$/ }))
       expect(ids()).toEqual(['fav', 'both'])
       await user.click(screen.getByRole('button', { name: /^Shared ?2$/ }))
@@ -175,7 +186,7 @@ describe('FavoritesPage', () => {
 
     it('empty Shared shows its message and keeps the pills', async () => {
       const user = userEvent.setup()
-      render(<FavoritesPage entries={[entry('fav')]} />)
+      render(<FavoritesPage incomplete={false} entries={[entry('fav')]} />)
       await user.click(screen.getByRole('button', { name: /^Shared ?0$/ }))
       expect(
         screen.getByText('Nothing has been shared with you yet'),
@@ -188,14 +199,41 @@ describe('FavoritesPage', () => {
 
     it('empty Favorites shows its message', async () => {
       const user = userEvent.setup()
-      render(<FavoritesPage entries={[entry('shr', false, ['A'])]} />)
+      render(
+        <FavoritesPage
+          incomplete={false}
+          entries={[entry('shr', false, ['A'])]}
+        />,
+      )
       await user.click(screen.getByRole('button', { name: /^Favorites ?0$/ }))
       expect(screen.getByText('No favorites yet')).toBeInTheDocument()
     })
 
     it('renders no pill group with zero entries', () => {
-      render(<FavoritesPage entries={[]} />)
+      render(<FavoritesPage incomplete={false} entries={[]} />)
       expect(screen.queryByRole('group')).not.toBeInTheDocument()
+    })
+  })
+  describe('failed lookups', () => {
+    it('shows an error instead of the empty state when nothing loaded', () => {
+      render(<FavoritesPage entries={[]} incomplete />)
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Could not load favorites',
+      )
+      expect(screen.queryByText(/no favorites yet/i)).not.toBeInTheDocument()
+    })
+
+    it('shows the loaded favorites with a notice', () => {
+      render(<FavoritesPage entries={[entry('evt-1')]} incomplete />)
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Some favorites could not be loaded',
+      )
+      expect(screen.getByTestId('event-card')).toBeInTheDocument()
+    })
+
+    it('shows no alert when everything loaded', () => {
+      render(<FavoritesPage entries={[entry('evt-1')]} incomplete={false} />)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
   })
 })

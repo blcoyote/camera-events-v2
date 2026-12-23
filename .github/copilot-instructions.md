@@ -44,11 +44,11 @@ Run these from the repo root. **Always run `bun install --frozen-lockfile` first
 
 ## What CI checks (must pass before merge)
 
-`.github/workflows/pr.yml` runs on PRs to `main`. If any `.ts/.tsx/.js/.jsx` file changed, three jobs run:
+`.github/workflows/pr.yml` runs on PRs to `main`. Three jobs run on every PR:
 
 1. **code_quality** — `bun install --frozen-lockfile` → `bun x tsc --noEmit` → `bun run lint` → `bun run format`
 2. **tests** — install → `bun x playwright install --with-deps` → `bun x vitest run`
-3. **docker_build** — `docker build .` (always runs).
+3. **docker_build** — `docker build .`.
 
 **Replicate CI locally before pushing:** `bun x tsc --noEmit && bun run lint && bun run format && bun x vitest run`. All four are validated passing on a clean checkout.
 

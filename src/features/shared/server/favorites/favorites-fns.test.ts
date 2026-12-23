@@ -40,9 +40,10 @@ vi.mock('#/features/shared/server/frigate/client', () => ({
 
 // Import handlers AFTER mocks are set up
 const {
-  toggleFavoriteHandler,
+  setFavoriteHandler,
   retainIfFirst,
   unretainIfLast,
+  retryPendingRetains,
   getUserFavoritedEventIdsHandler,
   getFavoritesPageHandler,
   getReceivedSharesHandler,
@@ -71,21 +72,21 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-// ─── toggleFavoriteHandler ────────────────────────────────────────────────────
+// ─── setFavoriteHandler ────────────────────────────────────────────────────
 
-describe('toggleFavoriteHandler', () => {
+describe('setFavoriteHandler', () => {
   describe('auth guard', () => {
     it('throws Unauthorized when session is missing', async () => {
       mockRequireSession.mockRejectedValue(new Error('Unauthorized'))
       await expect(
-        toggleFavoriteHandler({ eventId: VALID_ID }),
+        setFavoriteHandler({ eventId: VALID_ID, favorited: true }),
       ).rejects.toThrow('Unauthorized')
     })
 
     it('writes no DB row when unauthorized', async () => {
       mockRequireSession.mockRejectedValue(new Error('Unauthorized'))
       await expect(
-        toggleFavoriteHandler({ eventId: VALID_ID }),
+        setFavoriteHandler({ eventId: VALID_ID, favorited: true }),
       ).rejects.toThrow()
       expect(_testStore!.countRows('SELECT id FROM event_favorites')).toBe(0)
     })
@@ -94,41 +95,80 @@ describe('toggleFavoriteHandler', () => {
   describe('input validation', () => {
     it('throws for path-traversal event ID', async () => {
       await expect(
-        toggleFavoriteHandler({ eventId: '../etc/passwd' }),
+        setFavoriteHandler({ eventId: '../etc/passwd', favorited: true }),
       ).rejects.toThrow('Invalid event ID')
     })
 
     it('writes no DB row for invalid event ID', async () => {
       await expect(
-        toggleFavoriteHandler({ eventId: '../etc/passwd' }),
+        setFavoriteHandler({ eventId: '../etc/passwd', favorited: true }),
       ).rejects.toThrow()
       expect(_testStore!.countRows('SELECT id FROM event_favorites')).toBe(0)
     })
 
+    it('rejects a non-boolean favorited', async () => {
+      await expect(
+        setFavoriteHandler({
+          eventId: VALID_ID,
+          favorited: 'false' as unknown as boolean,
+        }),
+      ).rejects.toThrow('Invalid favorited value')
+      expect(_testStore!.countRows('SELECT id FROM event_favorites')).toBe(0)
+    })
+
     it('throws for empty event ID', async () => {
-      await expect(toggleFavoriteHandler({ eventId: '' })).rejects.toThrow(
-        'Invalid event ID',
-      )
+      await expect(
+        setFavoriteHandler({ eventId: '', favorited: true }),
+      ).rejects.toThrow('Invalid event ID')
     })
   })
 
-  describe('toggle logic', () => {
+  describe('requested state already stored', () => {
+    it('keeps the favorite and never touches Frigate when set to true twice', async () => {
+      await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: true,
+      })
+      expect(result).toEqual({ favorited: true })
+      expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(true)
+      expect(mockRetainEvent).toHaveBeenCalledOnce()
+      expect(mockUnretainEvent).not.toHaveBeenCalled()
+    })
+
+    it('does not unretain when removing a favorite that does not exist', async () => {
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: false,
+      })
+      expect(result).toEqual({ favorited: false })
+      expect(mockUnretainEvent).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('set logic', () => {
     it('first call returns { favorited: true } and persists row', async () => {
-      const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: true,
+      })
       expect(result).toEqual({ favorited: true })
       expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(true)
     })
 
     it('second call returns { favorited: false } and removes row', async () => {
-      await toggleFavoriteHandler({ eventId: VALID_ID })
-      const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+      await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: false,
+      })
       expect(result).toEqual({ favorited: false })
       expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(false)
     })
 
     it('userId comes from requireSession, not from input', async () => {
       mockRequireSession.mockResolvedValue('server-determined-user')
-      await toggleFavoriteHandler({ eventId: VALID_ID })
+      await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
       expect(_testStore!.isFavorited('server-determined-user', VALID_ID)).toBe(
         true,
       )
@@ -137,12 +177,15 @@ describe('toggleFavoriteHandler', () => {
   })
 
   describe('cross-user isolation', () => {
-    it('toggling for userA does not affect userB', async () => {
+    it('setting for userA does not affect userB', async () => {
       mockRequireSession.mockResolvedValue('userA')
-      await toggleFavoriteHandler({ eventId: VALID_ID })
+      await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
 
       mockRequireSession.mockResolvedValue('userB')
-      const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+      const result = await setFavoriteHandler({
+        eventId: VALID_ID,
+        favorited: true,
+      })
       expect(result).toEqual({ favorited: true })
       expect(_testStore!.isFavorited('userA', VALID_ID)).toBe(true)
       expect(_testStore!.isFavorited('userB', VALID_ID)).toBe(true)
@@ -150,72 +193,78 @@ describe('toggleFavoriteHandler', () => {
   })
 })
 
-// ─── toggleFavoriteHandler — Frigate retention side effects ──────────────────
+// ─── setFavoriteHandler — Frigate retention side effects ──────────────────
 
-describe('toggleFavoriteHandler — retention', () => {
+describe('setFavoriteHandler — retention', () => {
   it('calls retainEvent when this is the first favorite (count becomes 1)', async () => {
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     expect(mockRetainEvent).toHaveBeenCalledOnce()
     expect(mockRetainEvent).toHaveBeenCalledWith(VALID_ID)
   })
 
   it('does NOT call retainEvent when a second user favorites the same event', async () => {
     mockRequireSession.mockResolvedValue('userA')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     mockRetainEvent.mockClear()
 
     mockRequireSession.mockResolvedValue('userB')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     expect(mockRetainEvent).not.toHaveBeenCalled()
   })
 
   it('calls unretainEvent when the last favorite is removed (count becomes 0)', async () => {
-    await toggleFavoriteHandler({ eventId: VALID_ID })
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: false })
     expect(mockUnretainEvent).toHaveBeenCalledOnce()
     expect(mockUnretainEvent).toHaveBeenCalledWith(VALID_ID)
   })
 
   it('does NOT call unretainEvent when a non-last user unfavorites', async () => {
     mockRequireSession.mockResolvedValue('userA')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     mockRequireSession.mockResolvedValue('userB')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
 
     mockUnretainEvent.mockClear()
 
     mockRequireSession.mockResolvedValue('userA')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: false })
     expect(mockUnretainEvent).not.toHaveBeenCalled()
   })
 
   it('retainEvent throws — handler still returns { favorited: true } without rethrowing', async () => {
     mockRetainEvent.mockRejectedValue(new Error('Frigate unavailable'))
-    const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+    const result = await setFavoriteHandler({
+      eventId: VALID_ID,
+      favorited: true,
+    })
     expect(result).toEqual({ favorited: true })
     expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(true)
   })
 
   it('unretainEvent returns { ok: false } — handler still returns { favorited: false }', async () => {
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     mockUnretainEvent.mockResolvedValue({ ok: false, error: 'HTTP 500' })
-    const result = await toggleFavoriteHandler({ eventId: VALID_ID })
+    const result = await setFavoriteHandler({
+      eventId: VALID_ID,
+      favorited: false,
+    })
     expect(result).toEqual({ favorited: false })
     expect(_testStore!.isFavorited(USER, VALID_ID)).toBe(false)
   })
 })
 
-describe('toggleFavoriteHandler — retention with shares', () => {
+describe('setFavoriteHandler — retention with shares', () => {
   it('does NOT call retainEvent when the event already has a share', async () => {
     _testStore!.addShare(VALID_ID, 'sender', 'someone')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     expect(mockRetainEvent).not.toHaveBeenCalled()
   })
 
   it('does NOT call unretainEvent when unfavoriting while a share remains', async () => {
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: true })
     _testStore!.addShare(VALID_ID, 'sender', 'someone')
-    await toggleFavoriteHandler({ eventId: VALID_ID })
+    await setFavoriteHandler({ eventId: VALID_ID, favorited: false })
     expect(mockUnretainEvent).not.toHaveBeenCalled()
   })
 })
@@ -257,6 +306,103 @@ describe('unretainIfLast', () => {
   it('swallows failures', async () => {
     mockUnretainEvent.mockRejectedValue(new Error('boom'))
     await expect(unretainIfLast(_testStore!, VALID_ID)).resolves.toBeUndefined()
+  })
+})
+
+describe('pending retains', () => {
+  const failed = { ok: false, error: 'HTTP 500', status: 500 }
+
+  async function failFirstRetain() {
+    _testStore!.addFavorite(USER, VALID_ID)
+    mockRetainEvent.mockResolvedValueOnce(failed)
+    await retainIfFirst(_testStore!, VALID_ID)
+  }
+
+  it('is marked before Frigate is called', async () => {
+    let pendingDuringCall: string[] = []
+    mockRetainEvent.mockImplementationOnce(async () => {
+      pendingDuringCall = _testStore!.getPendingRetains()
+      return { ok: true, data: undefined }
+    })
+    _testStore!.addFavorite(USER, VALID_ID)
+    await retainIfFirst(_testStore!, VALID_ID)
+    expect(pendingDuringCall).toEqual([VALID_ID])
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('stays pending after an error response', async () => {
+    await failFirstRetain()
+    expect(_testStore!.getPendingRetains()).toEqual([VALID_ID])
+  })
+
+  it('stays pending after a thrown error', async () => {
+    _testStore!.addFavorite(USER, VALID_ID)
+    mockRetainEvent.mockRejectedValueOnce(new Error('timeout'))
+    await retainIfFirst(_testStore!, VALID_ID)
+    expect(_testStore!.getPendingRetains()).toEqual([VALID_ID])
+  })
+
+  it('is dropped on 404', async () => {
+    _testStore!.addFavorite(USER, VALID_ID)
+    mockRetainEvent.mockResolvedValueOnce({ ...failed, status: 404 })
+    await retainIfFirst(_testStore!, VALID_ID)
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('is dropped when the event loses its last reference', async () => {
+    await failFirstRetain()
+    _testStore!.removeFavorite(USER, VALID_ID)
+    await unretainIfLast(_testStore!, VALID_ID)
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('is retried and cleared on success', async () => {
+    await failFirstRetain()
+    await retryPendingRetains(_testStore!)
+    expect(mockRetainEvent).toHaveBeenCalledTimes(2)
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('retries a backlog 10 at a time', async () => {
+    const ids = Array.from({ length: 25 }, (_, i) => `event-${i}`)
+    for (const id of ids) _testStore!.addFavorite(USER, id)
+    let active = 0
+    let peak = 0
+    mockRetainEvent.mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await new Promise((r) => setTimeout(r, 1))
+      active--
+      return { ok: true, data: undefined }
+    })
+    await retryPendingRetains(_testStore!)
+    expect(peak).toBe(10)
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('is cleared without a call when nothing references the event', async () => {
+    _testStore!.addFavorite(USER, VALID_ID)
+    _testStore!.removeFavorite(USER, VALID_ID)
+    await retryPendingRetains(_testStore!)
+    expect(mockRetainEvent).not.toHaveBeenCalled()
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
+  it('retries only after an in-flight unretain settles', async () => {
+    let release!: () => void
+    mockUnretainEvent.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = () => resolve({ ok: true, data: undefined })
+      }),
+    )
+    const removal = unretainIfLast(_testStore!, VALID_ID)
+    await vi.waitFor(() => expect(mockUnretainEvent).toHaveBeenCalled())
+    _testStore!.addFavorite(USER, VALID_ID)
+    const retry = retryPendingRetains(_testStore!)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(mockRetainEvent).not.toHaveBeenCalled()
+    release()
+    await Promise.all([removal, retry])
+    expect(mockRetainEvent).toHaveBeenCalledWith(VALID_ID)
   })
 })
 
@@ -392,13 +538,16 @@ describe('getFavoritesPageHandler', () => {
   })
 
   it('returns [] when nothing favorited or shared', async () => {
-    expect(await getFavoritesPageHandler()).toEqual([])
+    expect(await getFavoritesPageHandler()).toEqual({
+      entries: [],
+      incomplete: false,
+    })
     expect(mockGetEvent).not.toHaveBeenCalled()
   })
 
   it('favorites only: favorited true, sharedBy empty', async () => {
     _testStore!.addFavorite(USER, 'event-1')
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result).toHaveLength(1)
     expect(result[0].event.id).toBe('event-1')
     expect(result[0].favorited).toBe(true)
@@ -408,7 +557,7 @@ describe('getFavoritesPageHandler', () => {
   it('shares only: favorited false, sharedBy has sender name', async () => {
     users['alice'] = { first_name: 'Alice', email: 'a@x.dk' }
     _testStore!.addShare('event-1', 'alice', USER)
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result).toHaveLength(1)
     expect(result[0].favorited).toBe(false)
     expect(result[0].sharedBy).toEqual(['Alice'])
@@ -418,7 +567,7 @@ describe('getFavoritesPageHandler', () => {
     users['alice'] = { first_name: 'Alice', email: 'a@x.dk' }
     _testStore!.addFavorite(USER, 'event-1')
     _testStore!.addShare('event-1', 'alice', USER)
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result).toHaveLength(1)
     expect(result[0].favorited).toBe(true)
     expect(result[0].sharedBy).toEqual(['Alice'])
@@ -446,7 +595,7 @@ describe('getFavoritesPageHandler', () => {
         createdAt: '2026-01-01 13:00:00',
       },
     ])
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result[0].sharedBy).toEqual(['bob@x.dk', null, 'Alice'])
   })
 
@@ -459,8 +608,90 @@ describe('getFavoritesPageHandler', () => {
       { eventId: 'old', senderId: 'a', createdAt: '2026-01-03 10:00:00' },
       { eventId: 'new', senderId: 'a', createdAt: '2026-01-02 12:00:00' },
     ])
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result.map((e) => e.event.id)).toEqual(['old', 'new', 'mid'])
+  })
+
+  // Bun drops a connection that stays silent for about 10 s.
+  it.each([
+    ['hangs', 60_000, 0],
+    ['is slow', 1_500, 50],
+  ])('answers within 8 s when Frigate %s', async (_name, latency, loaded) => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
+        Array.from({ length: 100 }, (_, i) => ({
+          eventId: `event-${i}`,
+          createdAt: '2026-01-01',
+        })),
+      )
+      mockGetEvent.mockImplementation(
+        async (id: string, timeoutMs = 10_000) => {
+          await new Promise((r) => setTimeout(r, Math.min(latency, timeoutMs)))
+          return latency < timeoutMs
+            ? { ok: true, data: makeEvent(id) }
+            : { ok: false, error: 'timeout' }
+        },
+      )
+      const start = Date.now()
+      const page = getFavoritesPageHandler().then((data) => ({
+        ...data,
+        ms: Date.now() - start,
+      }))
+      await vi.runAllTimersAsync()
+      const { entries, incomplete, ms } = await page
+      expect(ms).toBeLessThanOrEqual(8_000)
+      expect(entries).toHaveLength(loaded)
+      expect(incomplete).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('still shows cached favorites after the time runs out', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
+        Array.from({ length: 30 }, (_, i) => ({
+          eventId: `event-${i}`,
+          createdAt: '2026-01-01',
+        })),
+      )
+      mockGetEvent.mockImplementation(async (id: string, timeoutMs: number) => {
+        const cached = Number(id.slice(6)) >= 10
+        if (cached) return { ok: true, data: makeEvent(id) }
+        await new Promise((r) => setTimeout(r, timeoutMs))
+        return { ok: false, error: 'timeout' }
+      })
+      const page = getFavoritesPageHandler()
+      await vi.runAllTimersAsync()
+      const { entries, incomplete } = await page
+      expect(entries).toHaveLength(20)
+      expect(incomplete).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fetches 300 favorites at most 10 at a time, keeping the order', async () => {
+    const ids = Array.from({ length: 300 }, (_, i) => `event-${i}`)
+    vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
+      ids.map((eventId, i) => ({
+        eventId,
+        createdAt: String(1000 - i).padStart(4, '0'),
+      })),
+    )
+    let active = 0
+    let peak = 0
+    mockGetEvent.mockImplementation(async (id: string) => {
+      peak = Math.max(peak, ++active)
+      await new Promise((r) => setTimeout(r, Number(id.slice(6)) % 3))
+      active--
+      return { ok: true, data: makeEvent(id) }
+    })
+    const { entries: result } = await getFavoritesPageHandler()
+    expect(peak).toBeLessThanOrEqual(10)
+    expect(result.map((e) => e.event.id)).toEqual(ids)
   })
 
   it('drops entries whose Frigate event is missing', async () => {
@@ -473,9 +704,24 @@ describe('getFavoritesPageHandler', () => {
           : { ok: true, data: makeEvent(id) },
       ),
     )
-    const result = await getFavoritesPageHandler()
+    const { entries: result } = await getFavoritesPageHandler()
     expect(result.map((e) => e.event.id)).toEqual(['event-1'])
   })
+  it.each([
+    [404, false],
+    [500, true],
+    [undefined, true],
+  ])(
+    'a lookup failing with status %s gives incomplete=%s',
+    async (status, incomplete) => {
+      _testStore!.addFavorite(USER, 'event-1')
+      mockGetEvent.mockResolvedValue({ ok: false, error: 'nope', status })
+      expect(await getFavoritesPageHandler()).toEqual({
+        entries: [],
+        incomplete,
+      })
+    },
+  )
 })
 
 // ─── received shares ──────────────────────────────────────────────────────────

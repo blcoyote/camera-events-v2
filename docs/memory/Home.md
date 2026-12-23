@@ -36,7 +36,7 @@ this vault is meant to be used.
 - [[decisions/2026-04-28-runtime-portable-sqlite-driver]] — dual Node/Bun driver behind one interface
 - [[decisions/2026-06-29-obsidian-memory-vault]]
 - [[decisions/2026-07-07-login-allowlist-in-google-cloud]] — allow-list lives in Google Cloud, not app code
-- [[decisions/2026-07-29-session-lifetime-and-proactive-refresh]] — 30-day rolling session, client-visible `expiresAt`, proactive reload
+- [[decisions/2026-07-29-session-lifetime-and-proactive-refresh]] — superseded: rolling session and proactive reload (expiry is absolute, see 2026-10-13)
 - [[decisions/2026-08-02-alert-once-per-burst-then-patch]] — one alert per activity burst, silent in-place patching after
 - [[decisions/2026-08-18-camera-availability-detection]] — camera offline/online via frigate/stats + frigate/available, no polling
 - [[decisions/2026-08-29-ghost-event-notifications]] — gate the notification deep link on Frigate's own persistence flags, not the push

@@ -60,7 +60,7 @@ describe('handleSnapshotRequest', () => {
 
     expect(response.status).toBe(200)
     expect(response.headers.get('Content-Type')).toBe('image/jpeg')
-    expect(response.headers.get('Cache-Control')).toBe('public, max-age=3600')
+    expect(response.headers.get('Cache-Control')).toBe('private, no-cache')
     expect(response.headers.get('Content-Disposition')).toBeNull()
   })
 

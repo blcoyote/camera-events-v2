@@ -20,7 +20,7 @@ export function NotificationSettings() {
     sendTest,
   } = usePushSubscription()
 
-  const [testResult, setTestResult] = useState<string | null>(null)
+  const [testSent, setTestSent] = useState<number | null>(null)
   const [hasMounted, setHasMounted] = useState(false)
   const [cameraPrefs, setCameraPrefs] = useState<CameraPref[]>([])
   const [prefsLoading, setPrefsLoading] = useState(false)
@@ -114,21 +114,18 @@ export function NotificationSettings() {
   }
 
   async function handleSubscribe() {
-    setTestResult(null)
+    setTestSent(null)
     await subscribe()
   }
 
   async function handleUnsubscribe() {
-    setTestResult(null)
+    setTestSent(null)
     await unsubscribe()
   }
 
   async function handleSendTest() {
-    setTestResult(null)
-    const sent = await sendTest()
-    if (sent > 0) {
-      setTestResult(m.settings_test_sent({ count: sent }))
-    }
+    setTestSent(null)
+    setTestSent(await sendTest())
   }
 
   async function handleToggleCamera(camera: string, enabled: boolean) {
@@ -236,9 +233,17 @@ export function NotificationSettings() {
         {/* Status messages */}
         <div aria-live="polite" className="min-h-5">
           {error && <p className="text-sm text-danger-text">{error}</p>}
-          {testResult && !error && (
-            <p className="text-sm text-success-text">{testResult}</p>
-          )}
+          {testSent !== null &&
+            !error &&
+            (testSent > 0 ? (
+              <p className="text-sm text-success-text">
+                {m.settings_test_sent({ count: testSent })}
+              </p>
+            ) : (
+              <p className="text-sm text-danger-text">
+                {m.settings_test_not_delivered()}
+              </p>
+            ))}
         </div>
       </div>
     </NotificationSection>
