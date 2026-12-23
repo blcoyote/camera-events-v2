@@ -47,6 +47,7 @@ function CameraEventsRoute() {
   const favoritedIds = new Set<string>(favoritedEventIds)
 
   const onRefresh = async () => {
+    repairEventLimitCookie()
     await clearCacheFn().catch(() => {})
     await router.invalidate()
   }

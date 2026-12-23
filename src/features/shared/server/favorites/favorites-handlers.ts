@@ -68,19 +68,19 @@ export async function retainIfFirst(
   })
 }
 
-/** Retry every retain that has not succeeded yet, one event at a time. */
+/** Retry every retain that has not succeeded yet. */
 export async function retryPendingRetains(
   store: FavoritesStore,
 ): Promise<void> {
-  for (const eventId of store.getPendingRetains()) {
-    await enqueueRetention(eventId, async () => {
+  await mapLimited(store.getPendingRetains(), 10, (eventId) =>
+    enqueueRetention(eventId, async () => {
       if (store.getReferenceCount(eventId) === 0) {
         store.clearRetainPending(eventId)
         return
       }
       await attemptRetain(store, eventId)
-    })
-  }
+    }),
+  )
 }
 
 /** Unretain the event in Frigate when it lost its last reference. */

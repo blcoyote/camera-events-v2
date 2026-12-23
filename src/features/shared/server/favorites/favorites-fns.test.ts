@@ -363,6 +363,22 @@ describe('pending retains', () => {
     expect(_testStore!.getPendingRetains()).toEqual([])
   })
 
+  it('retries a backlog 10 at a time', async () => {
+    const ids = Array.from({ length: 25 }, (_, i) => `event-${i}`)
+    for (const id of ids) _testStore!.addFavorite(USER, id)
+    let active = 0
+    let peak = 0
+    mockRetainEvent.mockImplementation(async () => {
+      peak = Math.max(peak, ++active)
+      await new Promise((r) => setTimeout(r, 1))
+      active--
+      return { ok: true, data: undefined }
+    })
+    await retryPendingRetains(_testStore!)
+    expect(peak).toBe(10)
+    expect(_testStore!.getPendingRetains()).toEqual([])
+  })
+
   it('is cleared without a call when nothing references the event', async () => {
     _testStore!.addFavorite(USER, VALID_ID)
     _testStore!.removeFavorite(USER, VALID_ID)

@@ -779,6 +779,21 @@ describe('CameraEventDetailPage', () => {
   })
 
   describe('clip as hero', () => {
+    it('remounts the player when the event ends, dropping a playback error', () => {
+      const { container, rerender } = render(
+        <CameraEventDetailPage
+          result={successResult({ has_clip: true, end_time: null })}
+        />,
+      )
+      const ongoing = container.querySelector('video')
+      expect(ongoing).not.toBeNull()
+      rerender(
+        <CameraEventDetailPage result={successResult({ has_clip: true })} />,
+      )
+      expect(container.querySelector('video')).not.toBeNull()
+      expect(container.querySelector('video')).not.toBe(ongoing)
+    })
+
     const lastClipProps = () => mockEventClipPlayer.mock.calls.at(-1)?.[0]
 
     it('renders the clip player with no <details> accordion', () => {

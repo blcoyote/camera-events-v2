@@ -131,6 +131,18 @@ describe('events with a lapsed event-limit cookie', () => {
     expect(invalidate).toHaveBeenCalledTimes(1)
   })
 
+  it('restores a cookie that lapses while the page stays open', async () => {
+    const Component = componentOf(events.Route)
+    render(<Component />)
+    localStorage.setItem('event-limit', '100')
+    let cookieAtReload = ''
+    invalidate.mockImplementationOnce(() => {
+      cookieAtReload = document.cookie
+    })
+    await act(() => onRefresh())
+    expect(cookieAtReload).toContain('event-limit=100')
+  })
+
   it('does not reload when the cookie is already right', () => {
     localStorage.setItem('event-limit', '100')
     document.cookie = 'event-limit=100; path=/'
