@@ -8,13 +8,13 @@ import { useRefetchOnFocus } from '#/features/shared/hooks/useRefetchOnFocus'
 import { PullToRefreshIndicator } from '#/features/shared/components/PullToRefreshIndicator'
 import { FavoritesPage } from '#/features/favorites/pages/FavoritesPage'
 import { FavoritesLoading } from '#/features/favorites/components/FavoritesLoading'
-import { getFavoritesPageFn } from '#/features/shared/server/favorites/favorites-fns'
+import { getFavoritesPageDataFn } from '#/features/shared/server/favorites/favorites-fns'
 import type { FavoritesPageData } from '#/features/shared/server/favorites/types'
 
 const PULL_THRESHOLD = 80
 
 export async function favoritesLoader(): Promise<FavoritesPageData> {
-  return getFavoritesPageFn()
+  return getFavoritesPageDataFn()
 }
 
 export const Route = createFileRoute('/_authenticated/favorites')({

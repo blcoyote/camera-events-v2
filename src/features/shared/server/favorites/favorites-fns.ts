@@ -16,7 +16,9 @@ export const getUserFavoritedEventIdsFn = createServerFn({
   return getUserFavoritedEventIdsHandler()
 })
 
-export const getFavoritesPageFn = createServerFn({
+// Rename when the result shape changes: the name is the endpoint, and open tabs
+// still run the old client.
+export const getFavoritesPageDataFn = createServerFn({
   method: 'GET',
 }).handler(async () => {
   const { getFavoritesPageHandler } = await import('./favorites-handlers')

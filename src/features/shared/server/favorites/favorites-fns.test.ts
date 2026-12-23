@@ -612,46 +612,37 @@ describe('getFavoritesPageHandler', () => {
     expect(result.map((e) => e.event.id)).toEqual(['old', 'new', 'mid'])
   })
 
-  it('stops starting lookups after 10 s when Frigate hangs', async () => {
+  // Bun drops a connection that stays silent for about 10 s.
+  it.each([
+    ['hangs', 60_000, 0],
+    ['is slow', 1_500, 50],
+  ])('answers within 8 s when Frigate %s', async (_name, latency, loaded) => {
     vi.useFakeTimers()
     try {
       vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
-        Array.from({ length: 300 }, (_, i) => ({
+        Array.from({ length: 100 }, (_, i) => ({
           eventId: `event-${i}`,
           createdAt: '2026-01-01',
         })),
       )
-      mockGetEvent.mockImplementation(async () => {
-        await new Promise((r) => setTimeout(r, 10_000))
-        return { ok: false, error: 'timeout' }
-      })
-      const page = getFavoritesPageHandler()
-      await vi.runAllTimersAsync()
-      expect(await page).toEqual({ entries: [], incomplete: true })
-      expect(mockGetEvent).toHaveBeenCalledTimes(10)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('keeps going past 10 s while a slow Frigate still answers', async () => {
-    vi.useFakeTimers()
-    try {
-      vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
-        Array.from({ length: 50 }, (_, i) => ({
-          eventId: `event-${i}`,
-          createdAt: '2026-01-01',
-        })),
+      mockGetEvent.mockImplementation(
+        async (id: string, timeoutMs = 10_000) => {
+          await new Promise((r) => setTimeout(r, Math.min(latency, timeoutMs)))
+          return latency < timeoutMs
+            ? { ok: true, data: makeEvent(id) }
+            : { ok: false, error: 'timeout' }
+        },
       )
-      mockGetEvent.mockImplementation(async (id: string) => {
-        await new Promise((r) => setTimeout(r, 6_000))
-        return { ok: true, data: makeEvent(id) }
-      })
-      const page = getFavoritesPageHandler()
+      const start = Date.now()
+      const page = getFavoritesPageHandler().then((data) => ({
+        ...data,
+        ms: Date.now() - start,
+      }))
       await vi.runAllTimersAsync()
-      const { entries, incomplete } = await page
-      expect(entries).toHaveLength(50)
-      expect(incomplete).toBe(false)
+      const { entries, incomplete, ms } = await page
+      expect(ms).toBeLessThanOrEqual(8_000)
+      expect(entries).toHaveLength(loaded)
+      expect(incomplete).toBe(true)
     } finally {
       vi.useRealTimers()
     }

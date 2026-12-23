@@ -3,9 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 import { createElement } from 'react'
 
-const mockGetFavoritesPageFn = vi.fn()
+const mockGetFavoritesPageDataFn = vi.fn()
 vi.mock('#/features/shared/server/favorites/favorites-fns', () => ({
-  getFavoritesPageFn: mockGetFavoritesPageFn,
+  getFavoritesPageDataFn: mockGetFavoritesPageDataFn,
 }))
 
 const mockClearCacheFn = vi.fn()
@@ -51,19 +51,19 @@ const DATA = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockGetFavoritesPageFn.mockResolvedValue(DATA)
+  mockGetFavoritesPageDataFn.mockResolvedValue(DATA)
   mockClearCacheFn.mockResolvedValue(undefined)
 })
 
 afterEach(cleanup)
 
 describe('favoritesLoader', () => {
-  it('returns the data from getFavoritesPageFn', async () => {
+  it('returns the data from getFavoritesPageDataFn', async () => {
     expect(await favoritesLoader()).toEqual(DATA)
   })
 
   it('lets a failed call reach the route error page', async () => {
-    mockGetFavoritesPageFn.mockRejectedValue(new Error('down'))
+    mockGetFavoritesPageDataFn.mockRejectedValue(new Error('down'))
     await expect(favoritesLoader()).rejects.toThrow('down')
   })
 })

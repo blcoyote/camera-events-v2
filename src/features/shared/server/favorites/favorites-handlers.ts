@@ -158,7 +158,8 @@ export async function getUserFavoritedEventIdsHandler(): Promise<string[]> {
   return store.getUserFavoritedEventIds(userId)
 }
 
-const MAX_SILENCE_MS = 10_000
+/** Bun drops a connection that stays silent for 10 s, so answer before that. */
+const PAGE_BUDGET_MS = 8_000
 
 /** Like Promise.all over items, with at most `limit` calls in flight. */
 async function mapLimited<T, R>(
@@ -213,17 +214,15 @@ export async function getFavoritesPageHandler(): Promise<FavoritesPageData> {
   const ids = [...byEvent.keys()].sort((a, b) =>
     byEvent.get(b)!.latest.localeCompare(byEvent.get(a)!.latest),
   )
-  // Give up once Frigate stops answering: each hanging lookup costs a timeout.
-  let lastAnswer = Date.now()
+  // Loaded events stay cached, so a reload continues where this one stopped.
+  const deadline = Date.now() + PAGE_BUDGET_MS
   const results = await mapLimited(
     ids,
     10,
     async (id): ReturnType<typeof getEvent> => {
-      if (Date.now() - lastAnswer >= MAX_SILENCE_MS)
-        return { ok: false, error: 'Frigate stopped answering' }
-      const result = await getEvent(id)
-      if (result.ok || result.status) lastAnswer = Date.now()
-      return result
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) return { ok: false, error: 'Out of time' }
+      return getEvent(id, remaining)
     },
   )
   const entries: FavoriteEntry[] = []
