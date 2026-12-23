@@ -8,9 +8,10 @@ export function EventThumbnail({
   eventId: string
   ended?: boolean
 }) {
-  const [failed, setFailed] = useState(false)
+  const src = eventMediaUrl(eventId, 'thumbnail', ended)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
 
-  if (failed) {
+  if (failedSrc === src) {
     return (
       <div className="flex aspect-video items-center justify-center bg-card text-muted-foreground">
         <svg
@@ -34,10 +35,10 @@ export function EventThumbnail({
 
   return (
     <img
-      src={eventMediaUrl(eventId, 'thumbnail', ended)}
+      src={src}
       alt=""
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
     />
   )

@@ -20,7 +20,6 @@ export interface FavoritesStore {
   getFavoritesWithTime: (
     userId: string,
   ) => Array<{ eventId: string; createdAt: string }>
-  markRetainPending: (eventId: string) => void
   clearRetainPending: (eventId: string) => void
   getPendingRetains: () => string[]
   /** Inspection helper for tests: list table names. */
@@ -37,8 +36,16 @@ export async function createFavoritesStore(
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true })
   }
-  const db: SqliteDatabase = await openSqlite(dbPath)
+  const db = await openSqlite(dbPath)
+  try {
+    return initStore(db)
+  } catch (err) {
+    db.close()
+    throw err
+  }
+}
 
+function initStore(db: SqliteDatabase): FavoritesStore {
   db.pragmaWrite('journal_mode = WAL')
 
   db.exec(`
@@ -98,8 +105,18 @@ export async function createFavoritesStore(
     pending: db.prepare('SELECT event_id FROM pending_retains'),
   }
 
+  const getReferenceCount = (eventId: string) =>
+    (stmts.count.get(eventId, eventId) as { n: number }).n
+
+  // Written before the first reference: a crash in between leaves a mark the
+  // retry clears, never a saved event that is not retained.
+  const markIfFirst = (eventId: string) => {
+    if (getReferenceCount(eventId) === 0) stmts.markPending.run(eventId)
+  }
+
   return {
     addFavorite(userId, eventId) {
+      markIfFirst(eventId)
       stmts.add.run(userId, eventId)
     },
 
@@ -117,11 +134,10 @@ export async function createFavoritesStore(
       return row != null
     },
 
-    getReferenceCount(eventId) {
-      return (stmts.count.get(eventId, eventId) as { n: number }).n
-    },
+    getReferenceCount,
 
     addShare(eventId, senderId, recipientId) {
+      markIfFirst(eventId)
       stmts.addShare.run(eventId, senderId, recipientId)
     },
 
@@ -148,10 +164,6 @@ export async function createFavoritesStore(
         created_at: string
       }>
       return rows.map((r) => ({ eventId: r.event_id, createdAt: r.created_at }))
-    },
-
-    markRetainPending(eventId) {
-      stmts.markPending.run(eventId)
     },
 
     clearRetainPending(eventId) {

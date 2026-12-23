@@ -117,6 +117,29 @@ describe.each([
   })
 })
 
+describe('events with a lapsed event-limit cookie', () => {
+  afterEach(() => {
+    localStorage.clear()
+    document.cookie = 'event-limit=; Max-Age=0; path=/'
+  })
+
+  it('restores the cookie and reloads with the chosen limit', () => {
+    localStorage.setItem('event-limit', '100')
+    const Component = componentOf(events.Route)
+    render(<Component />)
+    expect(document.cookie).toContain('event-limit=100')
+    expect(invalidate).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not reload when the cookie is already right', () => {
+    localStorage.setItem('event-limit', '100')
+    document.cookie = 'event-limit=100; path=/'
+    const Component = componentOf(events.Route)
+    render(<Component />)
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+})
+
 describe('cameras snapshot refresh', () => {
   it('bumps the image key only after the cache clear', async () => {
     let finishClear!: () => void

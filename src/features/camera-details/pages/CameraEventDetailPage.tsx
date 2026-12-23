@@ -441,9 +441,9 @@ function EventDetailContent({
           )}
         </dl>
 
-        {/* key: a file fetched for one event must never be saved for another. */}
+        {/* key: never save a file fetched for another event, or before this one ended. */}
         <DownloadActions
-          key={event.id}
+          key={`${event.id} ${ended}`}
           eventId={event.id}
           camera={event.camera}
           label={event.label}

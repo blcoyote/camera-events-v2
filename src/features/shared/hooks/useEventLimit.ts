@@ -54,18 +54,20 @@ function setEventLimitCookie(value: number) {
 }
 
 // Safari drops script-written cookies after about 7 days; localStorage outlives them.
-export function repairEventLimitCookie() {
-  if (typeof document === 'undefined') return
+/** Client-only. Returns true when the cookie had to be rewritten. */
+export function repairEventLimitCookie(): boolean {
   try {
     const stored = localStorage.getItem(EVENT_LIMIT_KEY)
-    if (!stored) return
+    if (!stored) return false
     const limit = parseEventLimit(String(JSON.parse(stored)))
     if (limit !== null && limit !== findEventLimitInCookies(document.cookie)) {
       setEventLimitCookie(limit)
+      return true
     }
   } catch {
     // Corrupted or inaccessible storage: keep whatever cookie there is
   }
+  return false
 }
 
 /** React hook for the event limit setting (syncs localStorage + cookie). */

@@ -9,7 +9,7 @@ The settings page is currently a placeholder. This feature adds the first real c
 The server loader cannot read `localStorage`, so the value is mirrored in an `event-limit` cookie. Safari caps script-written cookies at about 7 days, so two things keep it alive:
 
 - `renewPreferenceCookies` (`src/features/shared/server/preference-cookies.ts`) re-issues a valid `event-limit` or `PARAGLIDE_LOCALE` cookie on every page load (`Path=/`, `Max-Age=31536000`, `SameSite=Lax`, `Secure` in production). It never creates one: no locale cookie means "Automatic".
-- On app start the client rewrites a missing or different `event-limit` cookie from `localStorage` (`repairEventLimitCookie`). The page that triggered the repair was already rendered with the old limit.
+- Opening Events rewrites a missing or different `event-limit` cookie from `localStorage` (`repairEventLimitCookie`) and reloads the list with the restored limit.
 
 Whether the server renewal escapes the Safari cap, in Safari and in the installed iOS app, still needs a check on a real device.
 

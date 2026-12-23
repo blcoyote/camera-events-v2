@@ -364,7 +364,8 @@ describe('pending retains', () => {
   })
 
   it('is cleared without a call when nothing references the event', async () => {
-    _testStore!.markRetainPending(VALID_ID)
+    _testStore!.addFavorite(USER, VALID_ID)
+    _testStore!.removeFavorite(USER, VALID_ID)
     await retryPendingRetains(_testStore!)
     expect(mockRetainEvent).not.toHaveBeenCalled()
     expect(_testStore!.getPendingRetains()).toEqual([])
@@ -380,7 +381,6 @@ describe('pending retains', () => {
     const removal = unretainIfLast(_testStore!, VALID_ID)
     await vi.waitFor(() => expect(mockUnretainEvent).toHaveBeenCalled())
     _testStore!.addFavorite(USER, VALID_ID)
-    _testStore!.markRetainPending(VALID_ID)
     const retry = retryPendingRetains(_testStore!)
     await new Promise((r) => setTimeout(r, 0))
     expect(mockRetainEvent).not.toHaveBeenCalled()
@@ -613,6 +613,29 @@ describe('getFavoritesPageHandler', () => {
       await vi.runAllTimersAsync()
       expect(await page).toEqual({ entries: [], incomplete: true })
       expect(mockGetEvent).toHaveBeenCalledTimes(10)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps going past 10 s while a slow Frigate still answers', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
+        Array.from({ length: 50 }, (_, i) => ({
+          eventId: `event-${i}`,
+          createdAt: '2026-01-01',
+        })),
+      )
+      mockGetEvent.mockImplementation(async (id: string) => {
+        await new Promise((r) => setTimeout(r, 6_000))
+        return { ok: true, data: makeEvent(id) }
+      })
+      const page = getFavoritesPageHandler()
+      await vi.runAllTimersAsync()
+      const { entries, incomplete } = await page
+      expect(entries).toHaveLength(50)
+      expect(incomplete).toBe(false)
     } finally {
       vi.useRealTimers()
     }

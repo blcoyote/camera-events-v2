@@ -62,8 +62,6 @@ export async function retainIfFirst(
   eventId: string,
 ): Promise<void> {
   if (store.getReferenceCount(eventId) !== 1) return
-  // Persisted before the call, so a crash or an outage cannot lose the retain.
-  store.markRetainPending(eventId)
   return enqueueRetention(eventId, async () => {
     if (store.getReferenceCount(eventId) === 0) return
     await attemptRetain(store, eventId)
@@ -160,7 +158,7 @@ export async function getUserFavoritedEventIdsHandler(): Promise<string[]> {
   return store.getUserFavoritedEventIds(userId)
 }
 
-const LOOKUP_BUDGET_MS = 10_000
+const MAX_SILENCE_MS = 10_000
 
 /** Like Promise.all over items, with at most `limit` calls in flight. */
 async function mapLimited<T, R>(
@@ -215,15 +213,18 @@ export async function getFavoritesPageHandler(): Promise<FavoritesPageData> {
   const ids = [...byEvent.keys()].sort((a, b) =>
     byEvent.get(b)!.latest.localeCompare(byEvent.get(a)!.latest),
   )
-  // A hanging Frigate costs one timeout per lookup, so stop starting new ones.
-  const deadline = Date.now() + LOOKUP_BUDGET_MS
+  // Give up once Frigate stops answering: each hanging lookup costs a timeout.
+  let lastAnswer = Date.now()
   const results = await mapLimited(
     ids,
     10,
-    async (id): ReturnType<typeof getEvent> =>
-      Date.now() < deadline
-        ? getEvent(id)
-        : { ok: false, error: 'Lookup budget exceeded' },
+    async (id): ReturnType<typeof getEvent> => {
+      if (Date.now() - lastAnswer >= MAX_SILENCE_MS)
+        return { ok: false, error: 'Frigate stopped answering' }
+      const result = await getEvent(id)
+      if (result.ok || result.status) lastAnswer = Date.now()
+      return result
+    },
   )
   const entries: FavoriteEntry[] = []
   results.forEach((r, i) => {

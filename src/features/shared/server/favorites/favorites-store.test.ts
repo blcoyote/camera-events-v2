@@ -31,17 +31,27 @@ describe('favorites-store table initialization', () => {
 
 describe('pending retains', () => {
   it('lists a marked event once, until it is cleared', () => {
-    store.markRetainPending('e1')
-    store.markRetainPending('e1')
+    store.addFavorite('u1', 'e1')
+    store.addFavorite('u1', 'e1')
     expect(store.getPendingRetains()).toEqual(['e1'])
     store.clearRetainPending('e1')
     expect(store.getPendingRetains()).toEqual([])
   })
 
+  it('is marked by the first favorite or share itself, not by later ones', () => {
+    store.addFavorite('u1', 'e1')
+    store.addShare('e2', 'u1', 'u2')
+    expect(store.getPendingRetains().sort()).toEqual(['e1', 'e2'])
+    store.clearRetainPending('e1')
+    store.addFavorite('u2', 'e1')
+    store.addShare('e1', 'u1', 'u3')
+    expect(store.getPendingRetains()).toEqual(['e2'])
+  })
+
   it('survives closing and re-opening the database', async () => {
     const dbPath = path.join(tmpDir, 'pending.db')
     const first = await createFavoritesStore(dbPath)
-    first.markRetainPending('e1')
+    first.addFavorite('u1', 'e1')
     first.close()
     const second = await createFavoritesStore(dbPath)
     expect(second.getPendingRetains()).toEqual(['e1'])
@@ -259,6 +269,23 @@ describe('getFavoritesStore singleton', () => {
     vi.doUnmock('#/features/shared/server/sqlite')
     vi.resetModules()
     fs.rmSync(singletonTmpDir, { recursive: true, force: true })
+  })
+
+  it('closes the connection when setting up the schema fails', async () => {
+    const close = vi.fn()
+    vi.doMock('#/features/shared/server/sqlite', () => ({
+      openSqlite: async () => ({
+        pragmaWrite: () => {},
+        exec: () => {
+          throw new Error('disk full')
+        },
+        close,
+      }),
+    }))
+    vi.resetModules()
+    const { getFavoritesStore } = await import('./favorites-store')
+    await expect(getFavoritesStore()).rejects.toThrow('disk full')
+    expect(close).toHaveBeenCalledOnce()
   })
 
   it('does not cache a rejection', async () => {

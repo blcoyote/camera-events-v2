@@ -14,9 +14,7 @@ import type { FavoritesPageData } from '#/features/shared/server/favorites/types
 const PULL_THRESHOLD = 80
 
 export async function favoritesLoader(): Promise<FavoritesPageData> {
-  return getFavoritesPageFn().catch(
-    (): FavoritesPageData => ({ entries: [], incomplete: true }),
-  )
+  return getFavoritesPageFn()
 }
 
 export const Route = createFileRoute('/_authenticated/favorites')({
@@ -40,7 +38,8 @@ function FavoritesRoute() {
     onRefresh,
   })
 
-  useRefetchOnFocus({ onRefresh })
+  // Focus keeps the shared cache: this page costs one lookup per favorite.
+  useRefetchOnFocus({ onRefresh: () => router.invalidate() })
 
   return (
     <>

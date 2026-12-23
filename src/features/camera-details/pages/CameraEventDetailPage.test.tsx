@@ -437,25 +437,39 @@ describe('CameraEventDetailPage', () => {
       )
     })
 
-    it('remounts DownloadActions for another event, dropping a ready file', () => {
-      mockDownloadActions.mockImplementation(((props: { eventId: string }) => {
-        const [mountedFor] = React.useState(props.eventId)
-        return React.createElement(
-          'span',
-          { 'data-testid': 'mounted-for' },
-          mountedFor,
-        )
-      }) as unknown as () => null)
-      try {
-        const { rerender } = render(
-          <CameraEventDetailPage result={successResult({ id: 'a' })} />,
-        )
-        rerender(<CameraEventDetailPage result={successResult({ id: 'b' })} />)
-        expect(screen.getByTestId('mounted-for')).toHaveTextContent('b')
-      } finally {
-        mockDownloadActions.mockImplementation(() => null)
-      }
-    })
+    it.each([
+      ['another event', { id: 'a' }, { id: 'b' }, 'b true'],
+      [
+        'an event that just ended',
+        { id: 'a', end_time: null },
+        { id: 'a' },
+        'a true',
+      ],
+    ])(
+      'remounts DownloadActions for %s, dropping a ready file',
+      (_name, first, next, expected) => {
+        mockDownloadActions.mockImplementation(((props: {
+          eventId: string
+          ended: boolean
+        }) => {
+          const [mountedFor] = React.useState(`${props.eventId} ${props.ended}`)
+          return React.createElement(
+            'span',
+            { 'data-testid': 'mounted-for' },
+            mountedFor,
+          )
+        }) as unknown as () => null)
+        try {
+          const { rerender } = render(
+            <CameraEventDetailPage result={successResult(first)} />,
+          )
+          rerender(<CameraEventDetailPage result={successResult(next)} />)
+          expect(screen.getByTestId('mounted-for')).toHaveTextContent(expected)
+        } finally {
+          mockDownloadActions.mockImplementation(() => null)
+        }
+      },
+    )
 
     it('renders labelled Favorite and Share buttons after the media', () => {
       render(

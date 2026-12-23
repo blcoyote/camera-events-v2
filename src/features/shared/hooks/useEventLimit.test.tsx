@@ -201,13 +201,4 @@ describe('repairEventLimitCookie', () => {
     })
     expect(() => repairEventLimitCookie()).not.toThrow()
   })
-
-  it('does nothing on the server', () => {
-    const getItem = vi.fn()
-    vi.stubGlobal('localStorage', { getItem, clear: () => {} })
-    vi.stubGlobal('document', undefined)
-    repairEventLimitCookie()
-    vi.unstubAllGlobals()
-    expect(getItem).not.toHaveBeenCalled()
-  })
 })

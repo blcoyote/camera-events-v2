@@ -62,16 +62,19 @@ describe('favoritesLoader', () => {
     expect(await favoritesLoader()).toEqual(DATA)
   })
 
-  it('reports an incomplete result when getFavoritesPageFn throws', async () => {
+  it('lets a failed call reach the route error page', async () => {
     mockGetFavoritesPageFn.mockRejectedValue(new Error('down'))
-    expect(await favoritesLoader()).toEqual({ entries: [], incomplete: true })
+    await expect(favoritesLoader()).rejects.toThrow('down')
   })
 })
 
 describe('favorites route refresh', () => {
   const Component = (Route as unknown as { component: () => null }).component
 
-  it('reloads on focus and pull, after the cache is cleared', async () => {
+  const pulled = () =>
+    mockUsePullToRefresh.mock.calls[0][0] as { onRefresh: () => Promise<void> }
+
+  it('clears the cache before reloading on pull', async () => {
     const order: string[] = []
     mockClearCacheFn.mockImplementation(async () => {
       await Promise.resolve()
@@ -79,19 +82,21 @@ describe('favorites route refresh', () => {
     })
     mockInvalidate.mockImplementation(() => order.push('invalidate'))
     render(createElement(Component))
-
-    const { onRefresh } = mockUseRefetchOnFocus.mock.calls[0][0]
-    expect(mockUsePullToRefresh).toHaveBeenCalledWith(
-      expect.objectContaining({ onRefresh }),
-    )
-    await onRefresh()
+    await pulled().onRefresh()
     expect(order).toEqual(['clear', 'invalidate'])
+  })
+
+  it('reloads on focus without clearing the shared cache', async () => {
+    render(createElement(Component))
+    await mockUseRefetchOnFocus.mock.calls[0][0].onRefresh()
+    expect(mockInvalidate).toHaveBeenCalledOnce()
+    expect(mockClearCacheFn).not.toHaveBeenCalled()
   })
 
   it('still reloads when clearing the cache fails', async () => {
     mockClearCacheFn.mockRejectedValue(new Error('down'))
     render(createElement(Component))
-    await mockUseRefetchOnFocus.mock.calls[0][0].onRefresh()
+    await pulled().onRefresh()
     expect(mockInvalidate).toHaveBeenCalledOnce()
   })
 })
