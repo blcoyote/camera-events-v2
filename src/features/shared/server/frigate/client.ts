@@ -108,6 +108,10 @@ async function frigateGet<T>(
   if (cached !== undefined) {
     return cached as FrigateResult<T>
   }
+  // A caller whose time is up can still use what is cached.
+  if (timeoutMs !== undefined && timeoutMs <= 0) {
+    return { ok: false, error: 'Out of time' }
+  }
 
   const { generation } = frigateCache
   const result = await frigateFetch(

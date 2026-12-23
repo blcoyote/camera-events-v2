@@ -36,7 +36,7 @@ export function EventClipPlayer({
 
   const [retry, setRetry] = useState(0)
 
-  // A new URL restarts playback, so only take the finished clip after an error.
+  // A new URL restarts playback, so take the finished clip only after an error or the end.
   const [clipEnded, setClipEnded] = useState(ended)
   if (status === 'errored' && clipEnded !== ended) {
     setClipEnded(ended)
@@ -99,6 +99,7 @@ export function EventClipPlayer({
           aria-label={ariaLabel}
           className="h-full w-full"
           onError={() => setStatus('errored')}
+          onEnded={() => setClipEnded(ended)}
         />
       ) : (
         <div

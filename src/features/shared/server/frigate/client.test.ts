@@ -1014,4 +1014,14 @@ describe('cache writes after a clear', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2)
     },
   )
+  it('with no time left answers from the cache only', async () => {
+    const { getEvent } = await import('./client')
+    const fetchMock = mockFetchJson(MOCK_EVENT)
+    globalThis.fetch = fetchMock
+    await getEvent('abc123')
+
+    expect(await getEvent('abc123', 0)).toEqual({ ok: true, data: MOCK_EVENT })
+    expect(await getEvent('def456', 0)).toMatchObject({ ok: false })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })

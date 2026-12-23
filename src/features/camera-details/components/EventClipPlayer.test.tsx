@@ -267,6 +267,15 @@ describe('EventClipPlayer when an ongoing event ends', () => {
     expect(video?.getAttribute('src')).toBe(src)
   })
 
+  it('replays the finished clip once playback ends', () => {
+    const { container, rerender } = render(player(false))
+    rerender(player(true))
+    fireEvent.ended(container.querySelector('video')!)
+    expect(container.querySelector('video')?.getAttribute('src')).toContain(
+      'ended=1',
+    )
+  })
+
   it('loads the finished clip after a playback error', () => {
     const { container, rerender } = render(player(false))
     fireEvent.error(container.querySelector('video')!)

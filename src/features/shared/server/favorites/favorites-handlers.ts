@@ -216,14 +216,8 @@ export async function getFavoritesPageHandler(): Promise<FavoritesPageData> {
   )
   // Loaded events stay cached, so a reload continues where this one stopped.
   const deadline = Date.now() + PAGE_BUDGET_MS
-  const results = await mapLimited(
-    ids,
-    10,
-    async (id): ReturnType<typeof getEvent> => {
-      const remaining = deadline - Date.now()
-      if (remaining <= 0) return { ok: false, error: 'Out of time' }
-      return getEvent(id, remaining)
-    },
+  const results = await mapLimited(ids, 10, (id) =>
+    getEvent(id, deadline - Date.now()),
   )
   const entries: FavoriteEntry[] = []
   results.forEach((r, i) => {

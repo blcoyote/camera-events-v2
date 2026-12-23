@@ -648,6 +648,31 @@ describe('getFavoritesPageHandler', () => {
     }
   })
 
+  it('still shows cached favorites after the time runs out', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
+        Array.from({ length: 30 }, (_, i) => ({
+          eventId: `event-${i}`,
+          createdAt: '2026-01-01',
+        })),
+      )
+      mockGetEvent.mockImplementation(async (id: string, timeoutMs: number) => {
+        const cached = Number(id.slice(6)) >= 10
+        if (cached) return { ok: true, data: makeEvent(id) }
+        await new Promise((r) => setTimeout(r, timeoutMs))
+        return { ok: false, error: 'timeout' }
+      })
+      const page = getFavoritesPageHandler()
+      await vi.runAllTimersAsync()
+      const { entries, incomplete } = await page
+      expect(entries).toHaveLength(20)
+      expect(incomplete).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('fetches 300 favorites at most 10 at a time, keeping the order', async () => {
     const ids = Array.from({ length: 300 }, (_, i) => `event-${i}`)
     vi.spyOn(_testStore!, 'getFavoritesWithTime').mockReturnValue(
