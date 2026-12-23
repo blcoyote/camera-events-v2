@@ -36,6 +36,13 @@ export function EventClipPlayer({
 
   const [retry, setRetry] = useState(0)
 
+  // A new URL restarts playback, so only take the finished clip after an error.
+  const [clipEnded, setClipEnded] = useState(ended)
+  if (status === 'errored' && clipEnded !== ended) {
+    setClipEnded(ended)
+    setStatus('idle')
+  }
+
   const ariaLabel = m.details_clip_aria({
     label: translateLabel(label, getLocale()),
     camera: formatCameraName(camera),
@@ -82,7 +89,7 @@ export function EventClipPlayer({
           src={eventMediaUrl(
             eventId,
             'clip',
-            ended,
+            clipEnded,
             retry > 0 ? { retry: String(retry) } : {},
           )}
           controls

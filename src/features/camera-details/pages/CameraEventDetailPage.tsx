@@ -370,7 +370,7 @@ function EventDetailContent({
           <div className="-mx-4 mb-6 sm:mx-0 sm:mb-8">
             {event.has_clip ? (
               <EventClipPlayer
-                key={`${event.id} ${ended}`}
+                key={event.id}
                 eventId={event.id}
                 camera={event.camera}
                 label={event.label}

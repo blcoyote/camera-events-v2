@@ -247,3 +247,41 @@ describe('EventClipPlayer of an ended event', () => {
     expect(src()).toBe('/api/events/a.1/clip?retry=1&ended=1')
   })
 })
+
+describe('EventClipPlayer when an ongoing event ends', () => {
+  const player = (ended: boolean) => (
+    <EventClipPlayer
+      eventId="a.1"
+      camera="front_door"
+      label="person"
+      ended={ended}
+    />
+  )
+
+  it('keeps playing the same clip', () => {
+    const { container, rerender } = render(player(false))
+    const video = container.querySelector('video')
+    const src = video?.getAttribute('src')
+    rerender(player(true))
+    expect(container.querySelector('video')).toBe(video)
+    expect(video?.getAttribute('src')).toBe(src)
+  })
+
+  it('loads the finished clip after a playback error', () => {
+    const { container, rerender } = render(player(false))
+    fireEvent.error(container.querySelector('video')!)
+    rerender(player(true))
+    expect(container.querySelector('video')?.getAttribute('src')).toContain(
+      'ended=1',
+    )
+  })
+
+  it('loads the finished clip when playback fails after the event ended', () => {
+    const { container, rerender } = render(player(false))
+    rerender(player(true))
+    fireEvent.error(container.querySelector('video')!)
+    expect(container.querySelector('video')?.getAttribute('src')).toContain(
+      'ended=1',
+    )
+  })
+})
