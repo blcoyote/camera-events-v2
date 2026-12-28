@@ -4,7 +4,7 @@
 FROM oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa AS bun
 
 # Chiseled Ubuntu rootfs: only the slices Bun needs, no shell or package manager.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS chisel
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS chisel
 ARG TARGETARCH
 # chisel-releases holds the slice definitions and the Ubuntu archive signing keys:
 # pin a reviewed commit of its ubuntu-24.04 branch instead of trusting its HEAD.
